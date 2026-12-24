@@ -197,6 +197,96 @@ public class RoutineTests(TestDatabase database)
                 "AND error !~ '^SQLSTATE [0-9A-Z]{5}$'")).Should().Be(0);
         },
 
+        // loan settings and closed days
+        ["fn_get_loan_settings"] = async s =>
+            (await Count(s, "SELECT count(*) FROM fn_get_loan_settings()")).Should().Be(1),
+        ["sp_action_loan_setting"] = async s =>
+        {
+            await Update(s,
+                "CALL sp_action_loan_setting(0, 21, 5, 12.50, 0, 'UPDATE')",
+                "SELECT count(*) FROM fn_get_loan_settings() WHERE loan_period_days = 21 AND max_books = 5 " +
+                "AND fine_rate_per_day = 12.50 AND max_renewals = 0");
+
+            string[] rejected =
+            [
+                "CALL sp_action_loan_setting(0, 0, 5, 1, 1, 'UPDATE')",
+                "CALL sp_action_loan_setting(0, 14, 0, 1, 1, 'UPDATE')",
+                "CALL sp_action_loan_setting(0, 14, 3, -1, 1, 'UPDATE')",
+                "CALL sp_action_loan_setting(0, 14, 3, 1, 11, 'UPDATE')",
+                "CALL sp_action_loan_setting(0, NULL, 3, 1, 1, 'UPDATE')",
+                "CALL sp_action_loan_setting(0, 14, 3, 50, 2, 'ADD')",
+            ];
+            foreach (var call in rejected)
+                (await s.Db.ExecuteScalarAsync<int>(call)).Should().Be(99, call);
+
+            (await Count(s, "SELECT count(*) FROM tblloan_setting WHERE loan_period_days = 21")).Should().Be(1);
+        },
+        ["fn_get_closed_days"] = async s =>
+        {
+            var id = await AddClosedDay(s, "'2090-01-01', 'r', false, NULL");
+            await Contains(s, "fn_get_closed_days()", "close_day_id", id);
+        },
+        ["fn_get_closed_day"] = async s =>
+        {
+            var id = await AddClosedDay(s, "'2090-01-01', 'r', false, NULL");
+            await Contains(s, $"fn_get_closed_day({id})", "close_day_id", id);
+            (await Count(s, "SELECT count(*) FROM fn_get_closed_day(-1)")).Should().Be(0);
+        },
+        ["fn_is_closed_day"] = async s =>
+        {
+            await s.Db.ExecuteAsync("UPDATE tblclose_day SET is_active = false");
+            await AddClosedDay(s, "'2090-03-15', NULL, false, NULL");
+            var sunday = await AddClosedDay(s, "NULL, NULL, true, 0");
+
+            (await Count(s, "SELECT fn_is_closed_day('2090-03-15')::int")).Should().Be(1);
+            (await Count(s, "SELECT fn_is_closed_day('2090-03-16')::int")).Should().Be(0);
+            // 2090-03-12 and 2026-12-27 are Sundays.
+            (await Count(s, "SELECT fn_is_closed_day('2090-03-12')::int")).Should().Be(1);
+            (await Count(s, "SELECT fn_is_closed_day('2026-12-27')::int")).Should().Be(1);
+
+            await s.ActionAsync($"CALL sp_action_closed_day(0, {sunday}, NULL, NULL, NULL, NULL, 'DELETE')", new { });
+            (await Count(s, "SELECT fn_is_closed_day('2026-12-27')::int")).Should().Be(0);
+        },
+        ["sp_action_closed_day"] = async s =>
+        {
+            await s.Db.ExecuteAsync("UPDATE tblclose_day SET is_active = false");
+            var dated = await AddClosedDay(s, "'2090-05-01', 'Labour Day', false, 3");
+            var weekly = await AddClosedDay(s, "'2090-05-02', 'Weekend', true, 0");
+            // Only the column that belongs to the kind of day is stored.
+            (await Count(s, $"SELECT count(*) FROM tblclose_day WHERE close_day_id = {dated} AND recurrence_day IS NULL")).Should().Be(1);
+            (await Count(s, $"SELECT count(*) FROM tblclose_day WHERE close_day_id = {weekly} AND close_date IS NULL")).Should().Be(1);
+
+            await Update(s,
+                $"CALL sp_action_closed_day(0, {dated}, '2090-05-03', 'Moved', false, NULL, 'UPDATE')",
+                $"SELECT count(*) FROM tblclose_day WHERE close_day_id = {dated} AND close_date = '2090-05-03' AND reason = 'Moved'");
+
+            foreach (var day in Enumerable.Range(1, 5))
+                await AddClosedDay(s, $"NULL, NULL, true, {day}");
+
+            string[] rejected =
+            [
+                // duplicate date, duplicate weekday, seventh weekday, nothing chosen, bad weekday, unknown id, unknown action
+                "CALL sp_action_closed_day(0, 0, '2090-05-03', NULL, false, NULL, 'ADD')",
+                "CALL sp_action_closed_day(0, 0, NULL, NULL, true, 0, 'ADD')",
+                "CALL sp_action_closed_day(0, 0, NULL, NULL, true, 6, 'ADD')",
+                $"CALL sp_action_closed_day(0, {dated}, NULL, NULL, true, 6, 'UPDATE')",
+                "CALL sp_action_closed_day(0, 0, NULL, NULL, false, NULL, 'ADD')",
+                "CALL sp_action_closed_day(0, 0, NULL, NULL, true, 7, 'ADD')",
+                "CALL sp_action_closed_day(0, -1, '2090-06-01', NULL, false, NULL, 'UPDATE')",
+                "CALL sp_action_closed_day(0, -1, NULL, NULL, NULL, NULL, 'DELETE')",
+                "CALL sp_action_closed_day(0, 0, '2090-06-01', NULL, false, NULL, 'OTHER')",
+            ];
+            foreach (var call in rejected)
+                (await s.Db.ExecuteScalarAsync<int>(call)).Should().Be(99, call);
+
+            await Update(s,
+                $"CALL sp_action_closed_day(0, {dated}, NULL, NULL, NULL, NULL, 'DELETE')",
+                $"SELECT count(*) FROM tblclose_day WHERE close_day_id = {dated} AND NOT is_active");
+            (await Count(s, $"SELECT count(*) FROM fn_get_closed_days() WHERE close_day_id = {dated}")).Should().Be(0);
+            // A removed date can be added again.
+            await AddClosedDay(s, "'2090-05-03', NULL, false, NULL");
+        },
+
         // support routines
         ["generate_id"] = async s =>
             (await Count(s, "SELECT generate_id('seq_book')")).Should().BeGreaterThan(2_000_000_000_000_000),
@@ -248,7 +338,32 @@ public class RoutineTests(TestDatabase database)
         result.Should().Be(99);
     }
 
+    [Fact]
+    public async Task ClosedDayWrites_HoldOneLockUntilTheTransactionEnds()
+    {
+        const string tryLock = "SELECT pg_try_advisory_xact_lock(hashtext('sp_action_closed_day'))";
+        await using var writer = await database.OpenAsync();
+        await using var other = await database.OpenAsync();
+        await using var transaction = await writer.BeginTransactionAsync();
+
+        // A refused call is enough: the lock is taken before any check.
+        await writer.ExecuteScalarAsync<int>("CALL sp_action_closed_day(0, -1, NULL, NULL, NULL, NULL, 'DELETE')");
+
+        (await other.ExecuteScalarAsync<bool>(tryLock)).Should().BeFalse();
+        await transaction.RollbackAsync();
+        (await other.ExecuteScalarAsync<bool>(tryLock)).Should().BeTrue();
+    }
+
     private static Task<long> Count(RoutineSeed seed, string sql) => seed.Db.ExecuteScalarAsync<long>(sql);
+
+    /// <summary>Arguments are date, reason, is_recurring and recurrence_day. Returns the new ID.</summary>
+    private static async Task<long> AddClosedDay(RoutineSeed seed, string arguments)
+    {
+        var call = $"CALL sp_action_closed_day(0, 0, {arguments}, 'ADD')";
+        var (result, id) = await seed.Db.QuerySingleAsync<(int, long)>(call);
+        result.Should().Be(1, call);
+        return id;
+    }
 
     private static async Task Contains(RoutineSeed seed, string call, string idColumn, long id)
         => (await Count(seed, $"SELECT count(*) FROM {call} WHERE {idColumn} = {id}"))
