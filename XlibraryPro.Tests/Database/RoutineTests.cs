@@ -380,6 +380,29 @@ public class RoutineTests(TestDatabase database)
                 $"CALL sp_action_loan(0, {loan}, NULL, NULL, NULL, '2026-03-06', NULL, 'OTHER')")).Should().Be(99);
         },
 
+        // fines (0007); the late return raises the fine through the trigger
+        ["trg_fn_loan_fine"] = async s => await LateReturn(s),
+        ["fn_raise_fine"] = async s =>
+        {
+            var loan = await LateReturn(s);
+            await s.Db.ExecuteAsync("DELETE FROM tblfine WHERE loan_id = @loan", new { loan });
+            await s.Db.ExecuteAsync($"SELECT fn_raise_fine({loan})");
+            (await Count(s, $"SELECT count(*) FROM tblfine WHERE loan_id = {loan}")).Should().Be(1);
+        },
+        ["fn_get_fines"] = async s =>
+        {
+            var loan = await LateReturn(s);
+            await Contains(s, $"fn_get_fines(NULL, {loan})", "loan_id", loan);
+        },
+        ["sp_action_fine"] = async s =>
+        {
+            var loan = await LateReturn(s);
+            var fine = await s.Db.ExecuteScalarAsync<long>("SELECT fine_id FROM tblfine WHERE loan_id = @loan", new { loan });
+            await Update(s,
+                $"CALL sp_action_fine(0, NULL, {fine}, '2026-05-02', NULL, NULL, 'PAY')",
+                $"SELECT count(*) FROM tblfine WHERE fine_id = {fine} AND receipt_number IS NOT NULL");
+        },
+
         // support routines
         ["generate_id"] = async s =>
             (await Count(s, "SELECT generate_id('seq_book')")).Should().BeGreaterThan(2_000_000_000_000_000),
@@ -460,6 +483,16 @@ public class RoutineTests(TestDatabase database)
         var (result, id, reason) = await seed.Db.QuerySingleAsync<(int, long?, string?)>(call);
         result.Should().Be(1, reason);
         return id!.Value;
+    }
+
+    /// <summary>A loan returned long after its due date, so that it has a fine. Returns the loan ID.</summary>
+    private static async Task<long> LateReturn(RoutineSeed seed)
+    {
+        var loan = await IssueLoan(seed);
+        await seed.Db.ExecuteAsync("UPDATE tblloan_setting SET fine_rate_per_day = 50");
+        await seed.ActionAsync($"CALL sp_action_loan(0, {loan}, NULL, NULL, NULL, '2026-05-01', NULL, 'RETURN')", new { });
+        (await Count(seed, $"SELECT count(*) FROM tblfine WHERE loan_id = {loan}")).Should().Be(1);
+        return loan;
     }
 
     /// <summary>Arguments are date, reason, is_recurring and recurrence_day. Returns the new ID.</summary>

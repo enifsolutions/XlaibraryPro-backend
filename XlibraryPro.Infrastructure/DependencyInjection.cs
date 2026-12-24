@@ -28,6 +28,9 @@ public static class DependencyInjection
         // Loan repository
         services.AddScoped<ILoanRepository, LoanRepository>();
 
+        // Fine repository
+        services.AddScoped<IFineRepository, FineRepository>();
+
         // Settings repositories
         services.AddScoped<ILoanSettingRepository, LoanSettingRepository>();
         services.AddScoped<IClosedDayRepository, ClosedDayRepository>();
