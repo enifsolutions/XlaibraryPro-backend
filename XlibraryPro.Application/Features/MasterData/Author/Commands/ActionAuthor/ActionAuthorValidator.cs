@@ -10,6 +10,9 @@ public class ActionAuthorValidator : AbstractValidator<ActionAuthorCommand>
         RuleFor(x => x.FirstName).NotEmpty().MaximumLength(100);
         RuleFor(x => x.LastName).NotEmpty().MaximumLength(100);
         RuleFor(x => x.MiddleName).MaximumLength(100).When(x => x.MiddleName is not null);
-        RuleFor(x => x.Dates).MaximumLength(50).When(x => x.Dates is not null);
+        RuleFor(x => x.DeathDate)
+            .Must((cmd, death) => death >= cmd.BirthDate)
+            .When(x => x.BirthDate is not null && x.DeathDate is not null)
+            .WithMessage("DeathDate must not be before BirthDate");
     }
 }

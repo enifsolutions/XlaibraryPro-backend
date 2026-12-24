@@ -14,7 +14,7 @@ public class BookCopy : BaseEntity, IAuditableEntity
     public long          BookStatusId    { get; private set; }
     public long          ShelfTypeId     { get; private set; }
     public string        ShelfLocation   { get; private set; }
-    public DateTime      AcquisitionDate { get; private set; }
+    public DateOnly      AcquisitionDate { get; private set; }
     public BookCondition Condition       { get; private set; }
     public string?       Notes           { get; private set; }
 
@@ -38,7 +38,7 @@ public class BookCopy : BaseEntity, IAuditableEntity
         SetLocation(shelfTypeId, shelfLocation);
         UpdateStatus(bookStatusId);
         Condition       = condition;
-        AcquisitionDate = acquisitionDate.Date == default ? DateTime.Today : acquisitionDate.Date;
+        AcquisitionDate = DateOnly.FromDateTime(acquisitionDate == default ? DateTime.Today : acquisitionDate);
         Notes           = notes?.Trim();
         CreatedAt       = DateTime.UtcNow;
     }

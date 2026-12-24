@@ -14,6 +14,6 @@ public static class MasterDataFakes
     public static MemberStatusModel MemberStatus(long id = 1, string name = "Active") => new() { MemberStatusId = id, Status     = name };
     public static ColourCodeModel  ColourCode(long id = 1,  string colour = "Red", int order = 1) => new() { ColourCodeId = id, Colour = colour, RotationalOrder = order };
     public static DeweyClassModel  DeweyClass(long id = 1,  string number = "000", string caption = "Computer Science") => new() { DeweyId = id, DeweyNumber = number, DeweyCaption = caption };
-    public static AuthorModel      Author(long id = 1,  string first = "Arthur", string last = "Clarke") => new() { AuthorId = id, FirstName = first, LastName = last, Dates = "1917-2008" };
-    public static StudentBatchModel StudentBatch(long id = 1, string year = "2024", long colourId = 1, int maxBooks = 5) => new() { StudentBatchId = id, SchoolYear = year, ColourCodeId = colourId, MaxBooksAllowed = maxBooks };
+    public static AuthorModel      Author(long id = 1,  string first = "Arthur", string last = "Clarke") => new() { AuthorId = id, FirstName = first, LastName = last, BirthDate = new DateOnly(1917, 12, 16), DeathDate = new DateOnly(2008, 3, 19) };
+    public static StudentBatchModel StudentBatch(long id = 1, int year = 2024, long colourId = 1, int maxBooks = 5) => new() { StudentBatchId = id, BatchName = $"Batch {year}", SchoolYear = year, ColourCodeId = colourId, MaxBooksAllowed = maxBooks };
 }

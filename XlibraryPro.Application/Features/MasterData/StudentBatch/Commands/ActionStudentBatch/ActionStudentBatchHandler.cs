@@ -6,5 +6,5 @@ namespace XlibraryPro.Application.Features.MasterData.StudentBatch.Commands.Acti
 public class ActionStudentBatchHandler(IStudentBatchRepository repo) : IRequestHandler<ActionStudentBatchCommand, int>
 {
     public async Task<int> Handle(ActionStudentBatchCommand cmd, CancellationToken ct)
-        => await repo.ActionAsync(cmd.Id, cmd.SchoolYear, cmd.ColourCodeId, cmd.MaxBooksAllowed, cmd.VAction, ct);
+        => await repo.ActionAsync(cmd.Id, cmd.BatchName, cmd.SchoolYear, cmd.ColourCodeId, cmd.MaxBooksAllowed, cmd.VAction, ct);
 }

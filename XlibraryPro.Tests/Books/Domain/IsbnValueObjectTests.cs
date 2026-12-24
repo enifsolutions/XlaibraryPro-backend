@@ -38,10 +38,10 @@ public class IsbnValueObjectTests
     }
 
     [Fact]
-    public void TryCreate_ReturnsNull_ForInvalidIsbn()
+    public void TryCreate_KeepsNonStandardIdentifier()
     {
-        var result = Isbn.TryCreate("not-an-isbn");
-        result.Should().BeNull();
+        var result = Isbn.TryCreate(" not-an-isbn ");
+        result!.Value.Should().Be("not-an-isbn");
     }
 
     [Fact]

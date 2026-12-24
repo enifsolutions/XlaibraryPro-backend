@@ -9,3 +9,6 @@ publish_test/
 !testhost.exe
 appsettings.json
 !appsettings.Development.json
+.env*
+.DS_Store
+TestResults/

@@ -5,7 +5,8 @@ namespace XlibraryPro.Application.Features.MasterData.StudentBatch.Commands.Acti
 public record ActionStudentBatchCommand(
     long   Id,
     string VAction,
-    string SchoolYear,
+    string BatchName,
+    int    SchoolYear,
     long   ColourCodeId,
     int    MaxBooksAllowed
 ) : IRequest<int>;

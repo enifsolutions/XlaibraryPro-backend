@@ -20,7 +20,7 @@ public class AuthorRepository(IConnectionFactory db) : IAuthorRepository
         return rows.FirstOrDefault();
     }
 
-    public async Task<int> ActionAsync(long id, string firstName, string? middleName, string lastName, string? dates, string? notes, string vAction, CancellationToken ct = default)
+    public async Task<int> ActionAsync(long id, string firstName, string? middleName, string lastName, DateOnly? birthDate, DateOnly? deathDate, string? notes, string vAction, CancellationToken ct = default)
     {
         using var conn = db.CreateConnection();
         var p = new DynamicParameters();
@@ -29,7 +29,8 @@ public class AuthorRepository(IConnectionFactory db) : IAuthorRepository
         p.Add("p_first_name",  firstName);
         p.Add("p_middle_name", middleName);
         p.Add("p_last_name",   lastName);
-        p.Add("p_dates",       dates);
+        p.Add("p_birth_date",  birthDate, System.Data.DbType.Date);
+        p.Add("p_death_date",  deathDate, System.Data.DbType.Date);
         p.Add("p_notes",       notes);
         p.Add("p_action",      vAction);
         await conn.ExecuteAsync("sp_action_author", p, commandType: System.Data.CommandType.StoredProcedure);
