@@ -11,7 +11,7 @@ namespace XlibraryPro.Tests.Database;
 public class LoanRoutineTests(TestDatabase database)
 {
     // A Thursday.
-    private static readonly DateTime Now = new(2026, 3, 5, 10, 30, 0);
+    internal static readonly DateTime Now = new(2026, 3, 5, 10, 30, 0);
     private static readonly DateOnly Today = DateOnly.FromDateTime(Now);
 
     [Fact]
@@ -279,7 +279,7 @@ public class LoanRoutineTests(TestDatabase database)
     }
 
     /// <summary>The migration without its own BEGIN and COMMIT, so that it can be rolled back.</summary>
-    private static async Task<string> MigrationBodyAsync(string name)
+    internal static async Task<string> MigrationBodyAsync(string name)
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
         while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "db", "migrations", name)))
@@ -297,13 +297,13 @@ public class LoanRoutineTests(TestDatabase database)
         public string? PReason { get; set; }
     }
 
-    private sealed record Result(int VOut, long Id, string? Reason);
+    internal sealed record Result(int VOut, long Id, string? Reason);
 
     /// <summary>
     /// A seeded member and copy with known loan rules and no closed days. Unless committed,
     /// everything is rolled back; a committed scene puts the shared rules back itself.
     /// </summary>
-    private sealed class Scene : IAsyncDisposable
+    internal sealed class Scene : IAsyncDisposable
     {
         public required NpgsqlConnection Db { get; init; }
         public required RoutineSeed Seed { get; init; }
@@ -360,8 +360,8 @@ public class LoanRoutineTests(TestDatabase database)
         public Task<Result> IssueAsync(string? barcode = null, long? member = null, string? notes = null)
             => CallAsync("ISSUE", 0, member ?? Seed.MemberId, barcode ?? Seed.Barcode, Now, notes);
 
-        public Task<Result> ReturnAsync(long id = 0, string? barcode = null)
-            => CallAsync("RETURN", id, null, barcode, Now, null);
+        public Task<Result> ReturnAsync(long id = 0, string? barcode = null, DateTime? now = null)
+            => CallAsync("RETURN", id, null, barcode, now ?? Now, null);
 
         public Task<Result> RenewAsync(long id, DateTime? now = null)
             => CallAsync("RENEW", id, null, null, now ?? Now, null);
@@ -388,6 +388,9 @@ public class LoanRoutineTests(TestDatabase database)
             // Committed loans are removed so that they do not build up as overdue rows.
             if (_committed)
             {
+                await Db.ExecuteAsync(
+                    "DELETE FROM tblfine f USING tblloan l, tblbook_copies c WHERE l.loan_id = f.loan_id " +
+                    "AND c.book_copies_id = l.book_copies_id AND c.book_id = @id", new { id = Seed.BookId });
                 await Db.ExecuteAsync(
                     "DELETE FROM tblloan l USING tblbook_copies c WHERE c.book_copies_id = l.book_copies_id AND c.book_id = @id",
                     new { id = Seed.BookId });
