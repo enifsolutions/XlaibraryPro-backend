@@ -25,6 +25,9 @@ public static class DependencyInjection
         // Member repository
         services.AddScoped<IMemberRepository, MemberRepository>();
 
+        // Loan repository
+        services.AddScoped<ILoanRepository, LoanRepository>();
+
         // Settings repositories
         services.AddScoped<ILoanSettingRepository, LoanSettingRepository>();
         services.AddScoped<IClosedDayRepository, ClosedDayRepository>();
