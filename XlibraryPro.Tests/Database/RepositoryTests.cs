@@ -2,7 +2,7 @@ using Dapper;
 using FluentAssertions;
 using XlibraryPro.Application.Features.Members.DTOs;
 using XlibraryPro.Domain.Entities;
-using XlibraryPro.Domain.Enums;
+using XlibraryPro.Domain.Models.BookCopies;
 using XlibraryPro.Domain.Models.Members;
 using XlibraryPro.Domain.Models.Settings;
 using XlibraryPro.Infrastructure.Persistence.Repositories;
@@ -132,30 +132,68 @@ public class RepositoryTests(TestDatabase database)
         (await books.IsbnExistsAsync(isbn, seed.BookId)).Should().BeFalse();
 
         var barcode = seed.Barcode + "-r";
-        var acquired = new DateTime(2024, 5, 6);
-        await copies.AddAsync(new BookCopy(0, seed.BookId, barcode, seed.BookStatusId, seed.ShelfTypeId, "C3", BookCondition.Good, acquired));
-        var copy = (await copies.GetByBarcodeAsync(barcode))!;
-        copy.Id.Should().BeGreaterThan(0);
+        var acquired = new DateOnly(2024, 5, 6);
+        var write = new BookCopyWriteModel(0, seed.BookId, barcode, seed.BookStatusId, seed.ShelfTypeId, "C3",
+            acquired, 725.50m, "Good", "Gift");
+        var added = await copies.ActionAsync(write, "ADD");
+        added.VOut.Should().Be(1);
+        added.BookCopiesId.Should().BeGreaterThan(0);
 
-        var listed = (await copies.GetByBookIdAsync(seed.BookId)).Single(c => c.Id == copy.Id);
-        listed.AcquisitionDate.Should().Be(DateOnly.FromDateTime(acquired));
-        listed.Barcode.Should().Be(barcode);
-        (await copies.GetAvailableCopiesAsync(seed.BookId)).Should().Contain(c => c.Id == copy.Id);
-        (await copies.BarcodeExistsAsync(barcode)).Should().BeTrue();
-        (await copies.BarcodeExistsAsync(barcode, copy.Id)).Should().BeFalse();
+        var copy = (await copies.GetByIdAsync(added.BookCopiesId))!;
+        copy.Barcode.Should().Be(barcode);
+        copy.BookTitle.Should().Be(seed.Tag);
+        copy.BookStatus.Should().Be("Available");
+        copy.ShelfType.Should().Be(seed.Tag);
+        copy.AcquisitionDate.Should().Be(acquired);
+        copy.PurchasePrice.Should().Be(725.50m);
+        copy.Condition.Should().Be("Good");
+        copy.Notes.Should().Be("Gift");
+        copy.HasOpenLoan.Should().BeFalse();
+        (await copies.GetByBarcodeAsync(barcode))!.BookCopiesId.Should().Be(added.BookCopiesId);
+        (await copies.GetByBookIdAsync(seed.BookId)).Should().Contain(c => c.BookCopiesId == added.BookCopiesId);
+        (await copies.GetAllAsync()).Should().Contain(c => c.BookCopiesId == added.BookCopiesId);
 
-        await copies.UpdateAsync(new BookCopy(copy.Id, seed.BookId, barcode, seed.BookStatusId, seed.ShelfTypeId, "D4", BookCondition.Fair, acquired));
-        (await copies.GetByBookIdAsync(seed.BookId)).Single(c => c.Id == copy.Id).ShelfLocation.Should().Be("D4");
+        // The read functions count the copies; the entity must carry those counts.
+        var counted = (await books.GetByIdAsync(seed.BookId))!;
+        counted.TotalCopies.Should().Be(2);
+        counted.AvailableCopies.Should().Be(2);
+        (await books.GetAllAsync()).Single(b => b.Id == seed.BookId).TotalCopies.Should().Be(2);
 
-        await copies.DeleteAsync(copy.Id);
-        (await copies.GetByBarcodeAsync(barcode)).Should().BeNull();
-        (await copies.BarcodeExistsAsync(barcode)).Should().BeTrue("a withdrawn copy keeps its barcode");
+        // Empty optional values are stored as such.
+        var bare = new BookCopyWriteModel(added.BookCopiesId, seed.BookId, barcode, seed.BookStatusId, Condition: "Fair");
+        (await copies.ActionAsync(bare, "UPDATE")).VOut.Should().Be(1);
+        var updated = (await copies.GetByIdAsync(added.BookCopiesId))!;
+        updated.Condition.Should().Be("Fair");
+        updated.ShelfTypeId.Should().BeNull();
+        updated.AcquisitionDate.Should().BeNull();
+        updated.PurchasePrice.Should().BeNull();
+
+        (await copies.ActionAsync(new BookCopyWriteModel(added.BookCopiesId), "DELETE")).VOut.Should().Be(1);
+        (await copies.GetByIdAsync(added.BookCopiesId)).Should().BeNull();
+        (await copies.GetByBarcodeAsync(barcode))!.IsActive.Should().BeFalse("a withdrawn copy keeps its barcode");
 
         await books.DeleteAsync(newId);
         (await books.ExistsAsync(newId)).Should().BeFalse();
         await using var connection = await database.OpenAsync();
         (await connection.ExecuteScalarAsync<bool>("SELECT is_active FROM tblbook WHERE book_id = @newId", new { newId }))
             .Should().BeFalse("delete must keep the row");
+    }
+
+    [Fact]
+    public async Task BooksAddedAtTheSameTime_EachGetTheirOwnId()
+    {
+        var seed = await SeedAsync();
+        var books = new BookRepository(database);
+
+        var added = await Task.WhenAll(Enumerable.Range(0, 12).Select(async i =>
+        {
+            var title = $"{seed.Tag}-p{i}";
+            var book = new Book(0, title, seed.LanguageId, seed.BookTypeId, seed.DeweyId, seed.PublisherId);
+            return (title, id: await books.AddAsync(book));
+        }));
+
+        foreach (var (title, id) in added)
+            (await books.GetByIdAsync(id))!.Title.Should().Be(title);
     }
 
     [Fact]

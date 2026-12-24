@@ -78,7 +78,7 @@ internal sealed class RoutineSeed
         s.BookId = await s.IdAsync("tblbook", "book_id", "title", tag);
 
         await s.ActionAsync(
-            "CALL sp_action_book_copy(0, 0, @book, @barcode, @status, @shelf, 'A1', @acquired, 'Good', NULL, 'ADD')",
+            "CALL sp_action_book_copy(0, 0, @book, @barcode, @status, @shelf, 'A1', @acquired, 450, 'Good', NULL, 'ADD')",
             new { book = s.BookId, barcode = s.Barcode, status = s.BookStatusId, shelf = s.ShelfTypeId, acquired = new DateOnly(2024, 3, 1) });
         s.CopyId = await s.IdAsync("tblbook_copies", "book_copies_id", "barcode_id", s.Barcode);
 
