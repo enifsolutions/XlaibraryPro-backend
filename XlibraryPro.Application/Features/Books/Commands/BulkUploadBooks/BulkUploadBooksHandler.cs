@@ -12,6 +12,9 @@ public class BulkUploadBooksHandler(
     IBulkBookLookupService lookup)
     : IRequestHandler<BulkUploadBooksCommand, BulkUploadResultDto>
 {
+    public const string ParseFailed = "The file could not be read. Check that it follows the template.";
+    public const string RowFailed = "This row could not be saved.";
+
     public async Task<BulkUploadResultDto> Handle(BulkUploadBooksCommand cmd, CancellationToken ct)
     {
         var result = new BulkUploadResultDto();
@@ -22,12 +25,13 @@ public class BulkUploadBooksHandler(
         {
             rows = await parser.ParseAsync(cmd.FileStream, cmd.FileName, ct);
         }
-        catch (Exception ex)
+        // Exception text can carry database or file system details, so it is not returned.
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             result.Errors.Add(new BulkUploadErrorDto
             {
                 RowNumber = 0,
-                Reason    = $"File parse failed: {ex.Message}"
+                Reason    = ParseFailed
             });
             result.Failed = 1;
             return result;
@@ -122,9 +126,9 @@ public class BulkUploadBooksHandler(
 
                 result.Inserted++;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                AddError(result, row, ex.Message);
+                AddError(result, row, RowFailed);
             }
         }
 

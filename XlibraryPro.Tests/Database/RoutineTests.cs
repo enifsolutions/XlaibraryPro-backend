@@ -370,6 +370,16 @@ public class RoutineTests(TestDatabase database)
             await Contains(s, "fn_get_loans('2026-03-05', NULL, false)", "loan_id", loan);
             await Contains(s, $"fn_get_loans('2090-01-01', {loan}, true)", "loan_id", loan);
         },
+        ["fn_get_loans_page"] = async s =>
+        {
+            var loan = await IssueLoan(s);
+            await Contains(s, $"fn_get_loans_page('2026-03-05', NULL, '{s.Barcode}', 1, 10)", "loan_id", loan);
+        },
+        ["fn_get_loan_summary"] = async s =>
+        {
+            await IssueLoan(s);
+            (await Count(s, "SELECT total_loans FROM fn_get_loan_summary('2026-03-05')")).Should().BeGreaterThan(0);
+        },
         ["sp_action_loan"] = async s =>
         {
             var loan = await IssueLoan(s);

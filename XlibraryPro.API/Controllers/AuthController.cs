@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using XlibraryPro.API.Security;
 using XlibraryPro.Application.Features.Auth.Commands;
 using XlibraryPro.Application.Features.Auth.DTOs;
@@ -12,9 +13,13 @@ namespace XlibraryPro.API.Controllers;
 [Route("api/auth")]
 public class AuthController(IMediator mediator, ICurrentLibrarian current) : ControllerBase
 {
+    public const string LoginRateLimit = "login";
+
     // POST api/auth/login  { "email": "...", "password": "..." }
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(LoginRateLimit)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(typeof(AuthDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Login([FromBody] LoginCommand cmd, CancellationToken ct)

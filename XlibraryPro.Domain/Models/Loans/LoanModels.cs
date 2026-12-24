@@ -19,6 +19,25 @@ public class LoanModel
     public int DaysOverdue { get; set; }
 }
 
+public class LoanPageRow : LoanModel
+{
+    public long TotalCount { get; set; }
+}
+
+/// <summary>One page of loans, and how many match in all.</summary>
+public record LoanPage(IReadOnlyList<LoanModel> Items, long Total);
+
+public class LoanSummaryModel
+{
+    public int TotalLoans { get; set; }
+    public int ActiveLoans { get; set; }
+    public int OverdueLoans { get; set; }
+    public int ReturnedLoans { get; set; }
+    public int OverdueMembers { get; set; }
+    public int OverdueDays { get; set; }
+    public int MaxDaysOverdue { get; set; }
+}
+
 public class BorrowerModel
 {
     public long EntranceId { get; set; }

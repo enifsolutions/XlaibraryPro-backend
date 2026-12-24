@@ -191,6 +191,73 @@ public class LoanRoutineTests(TestDatabase database)
     }
 
     [Fact]
+    public async Task Page_FiltersByStatusAndSearch_AndPagesWithTheTotal()
+    {
+        await using var scene = await Scene.CreateAsync(database, period: 1, maxBooks: 9);
+        await scene.Db.ExecuteAsync("UPDATE tblstudent_batch SET max_books_allowed = 9 WHERE student_batch_id = @id",
+            new { id = scene.Seed.BatchId });
+        var late = await scene.IssueAsync();
+        var second = await scene.AddCopyAsync("two");
+        var third = await scene.AddCopyAsync("three");
+        var current = await scene.IssueAsync(second, now: Now.AddDays(5));
+        var returned = await scene.IssueAsync(third);
+        await scene.ReturnAsync(returned.Id);
+        var today = Today.AddDays(5);
+        var term = scene.Seed.Barcode.ToUpperInvariant();
+
+        async Task<(long Total, long[] Ids)> Page(string? status, string? search, int page = 1, int size = 10)
+        {
+            var rows = (await scene.Db.QueryAsync<LoanPageRow>(
+                "SELECT * FROM fn_get_loans_page(@today, @status, @search, @page, @size)",
+                new { today, status, search, page, size })).ToList();
+            return (rows.FirstOrDefault()?.TotalCount ?? 0, rows.Select(r => r.LoanId).ToArray());
+        }
+
+        // Open loans by due date, then returned ones.
+        (await Page(null, term)).Ids.Should().Equal(late.Id, current.Id, returned.Id);
+        (await Page("overdue", term)).Ids.Should().Equal(late.Id);
+        (await Page("active", term)).Ids.Should().Equal(current.Id);
+        (await Page("returned", term)).Ids.Should().Equal(returned.Id);
+        (await Page(null, term, page: 2, size: 2)).Should().BeEquivalentTo((Total: 3L, Ids: new[] { returned.Id }));
+        // A page past the end gives the last one.
+        (await Page(null, term, page: 9, size: 2)).Ids.Should().Equal(returned.Id);
+        // The title and the member's name are searched too, and wildcards are plain text.
+        (await Page(null, scene.Seed.Tag)).Total.Should().Be(3);
+        (await Page(null, $"{scene.Seed.Tag} member")).Total.Should().Be(3);
+        (await Page(null, $"{scene.Seed.Barcode}%")).Total.Should().Be(0);
+        (await Page(null, "no such loan " + scene.Seed.Tag)).Total.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Summary_CountsEveryLoan()
+    {
+        await using var scene = await Scene.CreateAsync(database, period: 1, maxBooks: 9);
+        await scene.Db.ExecuteAsync("UPDATE tblstudent_batch SET max_books_allowed = 9 WHERE student_batch_id = @id",
+            new { id = scene.Seed.BatchId });
+        var second = await scene.AddCopyAsync("two");
+        var third = await scene.AddCopyAsync("three");
+        var repo = () => scene.Db.QuerySingleAsync<LoanSummaryModel>(
+            "SELECT * FROM fn_get_loan_summary(@today)", new { today = Today.AddDays(1000) });
+        var before = await repo();
+
+        // One long overdue, one not yet due, one returned.
+        (await scene.IssueAsync()).VOut.Should().Be(1);
+        (await scene.IssueAsync(second, now: Now.AddDays(1000))).VOut.Should().Be(1);
+        var returned = await scene.IssueAsync(third);
+        (await scene.ReturnAsync(returned.Id)).VOut.Should().Be(1);
+        var after = await repo();
+
+        after.TotalLoans.Should().Be(before.TotalLoans + 3);
+        after.ActiveLoans.Should().Be(before.ActiveLoans + 1);
+        after.ReturnedLoans.Should().Be(before.ReturnedLoans + 1);
+        after.OverdueLoans.Should().Be(before.OverdueLoans + 1);
+        after.OverdueMembers.Should().Be(before.OverdueMembers + 1);
+        after.OverdueDays.Should().Be(before.OverdueDays + 999);
+        after.MaxDaysOverdue.Should().BeGreaterThanOrEqualTo(999);
+        (after.ActiveLoans + after.OverdueLoans + after.ReturnedLoans).Should().Be(after.TotalLoans);
+    }
+
+    [Fact]
     public async Task Migration_CanRunAgain_AndTheIndexStopsASecondOpenLoan()
     {
         await using var scene = await Scene.CreateAsync(database);
@@ -220,8 +287,12 @@ public class LoanRoutineTests(TestDatabase database)
 
         var due = (await repo.GetByIdAsync(issued.LoanId, Today))!.DueDate;
         due.Should().BeAfter(Today);
-        (await repo.GetAllAsync(Today)).Should().Contain(l => l.LoanId == issued.LoanId && l.IssueDate == Today);
-        (await repo.GetOverdueAsync(due.AddDays(30))).Should().Contain(l => l.LoanId == issued.LoanId);
+        var listed = await repo.GetPageAsync(Today, null, scene.Seed.Barcode, 1, 10);
+        listed.Total.Should().Be(1);
+        listed.Items.Should().ContainSingle(l => l.LoanId == issued.LoanId && l.IssueDate == Today);
+        (await repo.GetPageAsync(due.AddDays(30), "overdue", scene.Seed.Barcode, 1, 10))
+            .Items.Should().ContainSingle(l => l.LoanId == issued.LoanId && l.MemberPhone != null);
+        (await repo.GetSummaryAsync(due.AddDays(30))).OverdueLoans.Should().BePositive();
         (await repo.GetBorrowerAsync(scene.Seed.MemberId))!.OpenLoans.Should().Be(1);
         (await repo.GetNewDueDateAsync(Today))!.DueDate.Should().NotBeNull();
 
