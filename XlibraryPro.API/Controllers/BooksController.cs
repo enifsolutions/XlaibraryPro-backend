@@ -1,5 +1,7 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using XlibraryPro.Application.Common.Security;
 using XlibraryPro.Application.Features.Books.Commands.BulkUploadBooks;
 using XlibraryPro.Application.Features.Books.Commands.CreateBook;
 using XlibraryPro.Application.Features.Books.Commands.DeleteBook;
@@ -45,6 +47,7 @@ public class BooksController(IMediator mediator) : ControllerBase
 
     // POST api/books
     [HttpPost]
+    [Authorize(Policy = Permissions.ManageBooks)]
     [ProducesResponseType(typeof(long), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create([FromBody] CreateBookCommand cmd, CancellationToken ct)
@@ -55,6 +58,7 @@ public class BooksController(IMediator mediator) : ControllerBase
 
     // PUT api/books/123
     [HttpPut("{id:long}")]
+    [Authorize(Policy = Permissions.ManageBooks)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Update(long id, [FromBody] UpdateBookCommand cmd, CancellationToken ct)
@@ -66,6 +70,7 @@ public class BooksController(IMediator mediator) : ControllerBase
 
     // DELETE api/books/123
     [HttpDelete("{id:long}")]
+    [Authorize(Policy = Permissions.ManageBooks)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(long id, CancellationToken ct)
     {
@@ -75,6 +80,7 @@ public class BooksController(IMediator mediator) : ControllerBase
 
     // POST api/books/bulk-upload
     [HttpPost("bulk-upload")]
+    [Authorize(Policy = Permissions.ManageBooks)]
     [ProducesResponseType(typeof(BulkUploadResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> BulkUpload(IFormFile file, CancellationToken ct)

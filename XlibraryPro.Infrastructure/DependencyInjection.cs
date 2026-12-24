@@ -7,6 +7,7 @@ using XlibraryPro.Domain.Interfaces.IMasterData;
 using XlibraryPro.Infrastructure.Configuration;
 using XlibraryPro.Infrastructure.Persistence.Repositories;
 using XlibraryPro.Infrastructure.Persistence.Repositories.MasterData;
+using XlibraryPro.Infrastructure.Security;
 using XlibraryPro.Infrastructure.Services;
 using XlibraryPro.Infrastructure.Services.AI;
 
@@ -20,6 +21,11 @@ public static class DependencyInjection
 
         // Connection factory
         services.AddSingleton<IConnectionFactory, DbConnectionFactory>();
+
+        // Sign-in
+        services.AddScoped<IAuthRepository, AuthRepository>();
+        services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
+        services.AddSingleton<ITokenService, JwtTokenService>();
 
         // Book repositories
         services.AddScoped<IBookRepository, BookRepository>();

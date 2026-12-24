@@ -1,5 +1,7 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using XlibraryPro.Application.Common.Security;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using XlibraryPro.Application.Features.Members.Commands.ActionMember;
 using XlibraryPro.Application.Features.Members.DTOs;
@@ -37,6 +39,7 @@ public class MembersController(IMediator mediator) : ControllerBase
 
     // POST api/members
     [HttpPost]
+    [Authorize(Policy = Permissions.ManageMembers)]
     [ProducesResponseType(typeof(long), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create([FromBody] ActionMemberCommand cmd, CancellationToken ct)
@@ -49,6 +52,7 @@ public class MembersController(IMediator mediator) : ControllerBase
 
     // PUT api/members/123
     [HttpPut("{id:long}")]
+    [Authorize(Policy = Permissions.ManageMembers)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Update(long id, [FromBody] ActionMemberCommand cmd, CancellationToken ct)

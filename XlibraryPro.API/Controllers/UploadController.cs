@@ -1,11 +1,17 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using XlibraryPro.Application.Common.Security;
 
 namespace XlibraryPro.API.Controllers;
 
 [ApiController]
+[Authorize(Policy = Permissions.ManageBooks)]
 [Route("api/upload")]
 public class UploadController : ControllerBase
 {
+    // The only folders under wwwroot/images that may be written to.
+    private static readonly string[] Folders = ["covers"];
+
     private readonly IWebHostEnvironment _env;
 
     public UploadController(IWebHostEnvironment env)
@@ -14,87 +20,58 @@ public class UploadController : ControllerBase
     }
 
     // POST api/upload/image?folder=covers
+    // The server names the file. Nothing from the client's file name is used.
     [HttpPost("image")]
-    public async Task<IActionResult> UploadImage(
-        IFormFile file,
-        [FromQuery] string folder = "images",
-        [FromQuery] string? filename = null)
+    public async Task<IActionResult> UploadImage(IFormFile file, [FromQuery] string folder = "covers")
     {
+        if (!Folders.Contains(folder, StringComparer.Ordinal))
+            return BadRequest(new { error = "Unknown folder." });
+
         if (file is null || file.Length == 0)
             return BadRequest(new { error = "No file provided." });
-
-        var allowedTypes = new[] { "image/jpeg", "image/png", "image/webp", "image/gif" };
-        if (!allowedTypes.Contains(file.ContentType.ToLower()))
-            return BadRequest(new { error = "Only image files are allowed (jpg, png, webp, gif)." });
 
         if (file.Length > 5 * 1024 * 1024)
             return BadRequest(new { error = "File size must not exceed 5 MB." });
 
-        // Build save path: wwwroot/images/{folder}/
-        var wwwroot = _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+        var type = await DetectImageAsync(file);
+        if (type is null)
+            return BadRequest(new { error = "Only image files are allowed (jpg, png, webp, gif)." });
+
+        var wwwroot = _env.WebRootPath ?? Path.Combine(_env.ContentRootPath, "wwwroot");
         var folderPath = Path.Combine(wwwroot, "images", folder);
         Directory.CreateDirectory(folderPath);
 
-        // Use provided filename or generate unique one
-        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-        var savedName = filename != null
-            ? $"{filename}{ext}"
-            : $"{Guid.NewGuid()}{ext}";
+        var savedName = $"{Guid.NewGuid()}{type.Value.Extension}";
 
-        var fullPath = Path.Combine(folderPath, savedName);
-
-        using (var stream = new FileStream(fullPath, FileMode.Create))
+        await using (var stream = new FileStream(Path.Combine(folderPath, savedName), FileMode.CreateNew))
             await file.CopyToAsync(stream);
-
-        // Return public URL
-        var url = $"/images/{folder}/{savedName}";
 
         return Ok(new
         {
-            url,
+            url = $"/images/{folder}/{savedName}",
             filename = savedName,
             folder,
             size = file.Length,
-            mimeType = file.ContentType,
+            mimeType = type.Value.MimeType,
         });
     }
 
-    // POST api/upload/file?folder=documents
-    [HttpPost("file")]
-    public async Task<IActionResult> UploadFile(
-        IFormFile file,
-        [FromQuery] string folder = "documents",
-        [FromQuery] string? filename = null)
+    /// <summary>The kind of image by its first bytes, or null when it is none of the allowed ones.</summary>
+    private static async Task<(string Extension, string MimeType)?> DetectImageAsync(IFormFile file)
     {
-        if (file is null || file.Length == 0)
-            return BadRequest(new { error = "No file provided." });
+        var header = new byte[12];
+        await using var stream = file.OpenReadStream();
+        var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false);
+        ReadOnlySpan<byte> bytes = header.AsSpan(0, read);
 
-        if (file.Length > 20 * 1024 * 1024)
-            return BadRequest(new { error = "File size must not exceed 20 MB." });
-
-        var wwwroot = _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
-        var folderPath = Path.Combine(wwwroot, "files", folder);
-        Directory.CreateDirectory(folderPath);
-
-        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-        var savedName = filename != null
-            ? $"{filename}{ext}"
-            : $"{Guid.NewGuid()}{ext}";
-
-        var fullPath = Path.Combine(folderPath, savedName);
-
-        using (var stream = new FileStream(fullPath, FileMode.Create))
-            await file.CopyToAsync(stream);
-
-        var url = $"/files/{folder}/{savedName}";
-
-        return Ok(new
-        {
-            url,
-            filename = savedName,
-            folder,
-            size = file.Length,
-            mimeType = file.ContentType,
-        });
+        if (bytes.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))
+            return (".jpg", "image/jpeg");
+        if (bytes.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+            return (".png", "image/png");
+        if (bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8))
+            return (".gif", "image/gif");
+        if (bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes[8..12].SequenceEqual("WEBP"u8))
+            return (".webp", "image/webp");
+        return null;
     }
 }

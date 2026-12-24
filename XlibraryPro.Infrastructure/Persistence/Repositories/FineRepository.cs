@@ -6,7 +6,7 @@ using XlibraryPro.Infrastructure.Configuration;
 
 namespace XlibraryPro.Infrastructure.Persistence.Repositories;
 
-public class FineRepository(IConnectionFactory db) : IFineRepository
+public class FineRepository(IConnectionFactory db, ICurrentLibrarian? current = null) : IFineRepository
 {
     public Task<IEnumerable<FineModel>> GetAllAsync(CancellationToken ct = default)
         => QueryAsync(null, null, ct);
@@ -20,6 +20,7 @@ public class FineRepository(IConnectionFactory db) : IFineRepository
     public async Task<FineActionOutcome> ActionAsync(FineWriteModel fine, string vAction, CancellationToken ct = default)
     {
         using var conn = db.CreateConnection();
+        await conn.OpenAsAsync(current, ct);
         var p = new DynamicParameters();
         p.Add("v_out",          0,                DbType.Int32,  ParameterDirection.InputOutput);
         p.Add("p_reason",       null,             DbType.String, ParameterDirection.InputOutput, size: 50);

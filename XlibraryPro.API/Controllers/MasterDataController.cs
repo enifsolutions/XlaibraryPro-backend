@@ -1,5 +1,7 @@
 ﻿using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using XlibraryPro.Application.Common.Security;
 using XlibraryPro.Application.Features.MasterData.Language.Commands.ActionLanguage;
 using XlibraryPro.Application.Features.MasterData.Language.Queries.GetAllLanguages;
 using XlibraryPro.Application.Features.MasterData.Language.Queries.GetLanguageById;
@@ -57,7 +59,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("languages")]
+    [HttpPost("languages"), Authorize(Policy = Permissions.ManageBooks)]
     public async Task<IActionResult> ActionLanguage([FromBody] ActionLanguageCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -78,7 +80,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("book-types")]
+    [HttpPost("book-types"), Authorize(Policy = Permissions.ManageBooks)]
     public async Task<IActionResult> ActionBookType([FromBody] ActionBookTypeCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -99,7 +101,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("book-statuses")]
+    [HttpPost("book-statuses"), Authorize(Policy = Permissions.ManageBooks)]
     public async Task<IActionResult> ActionBookStatus([FromBody] ActionBookStatusCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -120,7 +122,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("shelf-types")]
+    [HttpPost("shelf-types"), Authorize(Policy = Permissions.ManageBooks)]
     public async Task<IActionResult> ActionShelfType([FromBody] ActionShelfTypeCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -141,7 +143,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("dewey-classes")]
+    [HttpPost("dewey-classes"), Authorize(Policy = Permissions.ManageBooks)]
     public async Task<IActionResult> ActionDeweyClass([FromBody] ActionDeweyClassCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -162,7 +164,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("publishers")]
+    [HttpPost("publishers"), Authorize(Policy = Permissions.ManageBooks)]
     public async Task<IActionResult> ActionPublisher([FromBody] ActionPublisherCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -183,7 +185,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("authors")]
+    [HttpPost("authors"), Authorize(Policy = Permissions.ManageBooks)]
     public async Task<IActionResult> ActionAuthor([FromBody] ActionAuthorCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -204,7 +206,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("genres")]
+    [HttpPost("genres"), Authorize(Policy = Permissions.ManageBooks)]
     public async Task<IActionResult> ActionGenre([FromBody] ActionGenreCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -225,7 +227,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("loan-statuses")]
+    [HttpPost("loan-statuses"), Authorize(Policy = Permissions.ManageStaff)]
     public async Task<IActionResult> ActionLoanStatus([FromBody] ActionLoanStatusCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -246,7 +248,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("member-statuses")]
+    [HttpPost("member-statuses"), Authorize(Policy = Permissions.ManageMembers)]
     public async Task<IActionResult> ActionMemberStatus([FromBody] ActionMemberStatusCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -267,7 +269,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("student-batches")]
+    [HttpPost("student-batches"), Authorize(Policy = Permissions.ManageMembers)]
     public async Task<IActionResult> ActionStudentBatch([FromBody] ActionStudentBatchCommand cmd)
     {
         var result = await mediator.Send(cmd);
@@ -288,7 +290,7 @@ public class MasterDataController(IMediator mediator) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
-    [HttpPost("colour-codes")]
+    [HttpPost("colour-codes"), Authorize(Policy = Permissions.ManageMembers)]
     public async Task<IActionResult> ActionColourCode([FromBody] ActionColourCodeCommand cmd)
     {
         var result = await mediator.Send(cmd);

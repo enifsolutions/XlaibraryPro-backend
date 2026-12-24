@@ -403,6 +403,48 @@ public class RoutineTests(TestDatabase database)
                 $"SELECT count(*) FROM tblfine WHERE fine_id = {fine} AND receipt_number IS NOT NULL");
         },
 
+        // sign-in (0009); lockout and token rules are covered in AuthRoutineTests
+        ["sp_action_librarian"] = async s => await AddLibrarian(s),
+        ["fn_get_librarian"] = async s =>
+        {
+            var id = await AddLibrarian(s);
+            await Contains(s, $"fn_get_librarian({id})", "librarian_id", id);
+        },
+        ["sp_begin_login"] = async s =>
+        {
+            var id = await AddLibrarian(s);
+            (await s.Db.ExecuteScalarAsync<int>(
+                "CALL sp_begin_login(0, NULL, NULL, @email, '2026-03-05')", new { email = Email(s) })).Should().Be(1);
+            (await Count(s, $"SELECT failed_attempts FROM tbllibrarian WHERE librarian_id = {id}")).Should().Be(1);
+        },
+        ["sp_complete_login"] = async s =>
+        {
+            var id = await AddLibrarian(s);
+            await Update(s,
+                $"CALL sp_complete_login(0, {id}, '2026-03-05')",
+                $"SELECT count(*) FROM tbllibrarian WHERE librarian_id = {id} AND last_login = '2026-03-05'");
+        },
+        ["sp_action_refresh_token"] = async s =>
+        {
+            var id = await AddLibrarian(s);
+            await Update(s,
+                $"CALL sp_action_refresh_token(0, {id}, NULL, '{s.Tag}', '2026-03-05', '2026-03-12', 'ISSUE')",
+                $"SELECT count(*) FROM tblrefresh_token WHERE librarian_id = {id}");
+        },
+        ["fn_current_librarian"] = async s =>
+        {
+            var id = await AddLibrarian(s);
+            await s.Db.ExecuteAsync("SELECT set_config('xlib.librarian_id', @id, true)", new { id = id.ToString() });
+            (await Count(s, "SELECT fn_current_librarian()")).Should().Be(id);
+        },
+        ["trg_fn_record_librarian"] = async s =>
+        {
+            var id = await AddLibrarian(s);
+            await s.Db.ExecuteAsync("SELECT set_config('xlib.librarian_id', @id, true)", new { id = id.ToString() });
+            var loan = await IssueLoan(s);
+            (await Count(s, $"SELECT issued_by FROM tblloan WHERE loan_id = {loan}")).Should().Be(id);
+        },
+
         // support routines
         ["generate_id"] = async s =>
             (await Count(s, "SELECT generate_id('seq_book')")).Should().BeGreaterThan(2_000_000_000_000_000),
@@ -482,6 +524,17 @@ public class RoutineTests(TestDatabase database)
     }
 
     private static Task<long> Count(RoutineSeed seed, string sql) => seed.Db.ExecuteScalarAsync<long>(sql);
+
+    private static string Email(RoutineSeed seed) => $"{seed.Tag}@staff.test";
+
+    private static async Task<long> AddLibrarian(RoutineSeed seed)
+    {
+        await seed.ActionAsync(
+            "CALL sp_action_librarian(0, 'Test', 'Staff', @email, 'not-a-hash', 'Librarian', true, 'ADD')",
+            new { email = Email(seed) });
+        return await seed.Db.ExecuteScalarAsync<long>(
+            "SELECT librarian_id FROM tbllibrarian WHERE email = @email", new { email = Email(seed) });
+    }
 
     /// <summary>Lends the seeded copy to the seeded member on 2026-03-05. Returns the loan.</summary>
     private static async Task<long> IssueLoan(RoutineSeed seed)

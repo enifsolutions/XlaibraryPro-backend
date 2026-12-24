@@ -1,5 +1,7 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using XlibraryPro.Application.Common.Security;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using XlibraryPro.Application.Features.Fines.Commands.ActionFine;
 using XlibraryPro.Application.Features.Fines.DTOs;
@@ -46,6 +48,7 @@ public class FinesController(IMediator mediator) : ControllerBase
 
     // POST api/fines/123/waive  { "reason": "first offence" }
     [HttpPost("{id:long}/waive")]
+    [Authorize(Policy = Permissions.WaiveFines)]
     [ProducesResponseType(typeof(FineDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public Task<IActionResult> Waive(long id, [FromBody] ActionFineCommand cmd, CancellationToken ct)

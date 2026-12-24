@@ -6,7 +6,7 @@ using XlibraryPro.Infrastructure.Configuration;
 
 namespace XlibraryPro.Infrastructure.Persistence.Repositories;
 
-public class LoanRepository(IConnectionFactory db) : ILoanRepository
+public class LoanRepository(IConnectionFactory db, ICurrentLibrarian? current = null) : ILoanRepository
 {
     public Task<IEnumerable<LoanModel>> GetAllAsync(DateOnly today, CancellationToken ct = default)
         => QueryAsync(today, null, false, ct);
@@ -34,6 +34,7 @@ public class LoanRepository(IConnectionFactory db) : ILoanRepository
     public async Task<LoanActionOutcome> ActionAsync(LoanWriteModel loan, string vAction, CancellationToken ct = default)
     {
         using var conn = db.CreateConnection();
+        await conn.OpenAsAsync(current, ct);
         var p = new DynamicParameters();
         p.Add("v_out",         0,               DbType.Int32,  ParameterDirection.InputOutput);
         p.Add("p_id",          loan.LoanId,     DbType.Int64,  ParameterDirection.InputOutput);

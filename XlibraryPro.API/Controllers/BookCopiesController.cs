@@ -1,5 +1,7 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using XlibraryPro.Application.Common.Security;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using XlibraryPro.Application.Features.BookCopies.Commands.ActionBookCopy;
 using XlibraryPro.Application.Features.BookCopies.DTOs;
@@ -45,6 +47,7 @@ public class BookCopiesController(IMediator mediator) : ControllerBase
 
     // POST api/book-copies
     [HttpPost]
+    [Authorize(Policy = Permissions.ManageBooks)]
     [ProducesResponseType(typeof(long), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create([FromBody] ActionBookCopyCommand cmd, CancellationToken ct)
@@ -57,6 +60,7 @@ public class BookCopiesController(IMediator mediator) : ControllerBase
 
     // PUT api/book-copies/123
     [HttpPut("{id:long}")]
+    [Authorize(Policy = Permissions.ManageBooks)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Update(long id, [FromBody] ActionBookCopyCommand cmd, CancellationToken ct)
@@ -67,6 +71,7 @@ public class BookCopiesController(IMediator mediator) : ControllerBase
 
     // DELETE api/book-copies/123 (the row is kept and marked inactive)
     [HttpDelete("{id:long}")]
+    [Authorize(Policy = Permissions.ManageBooks)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Delete(long id, CancellationToken ct)

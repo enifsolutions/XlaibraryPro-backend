@@ -1,5 +1,7 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using XlibraryPro.Application.Common.Security;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using XlibraryPro.Application.Features.Settings.Commands.ActionClosedDay;
 using XlibraryPro.Application.Features.Settings.Commands.ActionLoanSetting;
@@ -24,6 +26,7 @@ public class SettingsController(IMediator mediator) : ControllerBase
 
     // PUT api/settings/loan
     [HttpPut("loan")]
+    [Authorize(Policy = Permissions.ManageStaff)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> UpdateLoanSettings([FromBody] ActionLoanSettingCommand cmd, CancellationToken ct)
@@ -50,6 +53,7 @@ public class SettingsController(IMediator mediator) : ControllerBase
 
     // POST api/settings/closed-days
     [HttpPost("closed-days")]
+    [Authorize(Policy = Permissions.ManageStaff)]
     [ProducesResponseType(typeof(long), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateClosedDay([FromBody] ActionClosedDayCommand cmd, CancellationToken ct)
@@ -62,6 +66,7 @@ public class SettingsController(IMediator mediator) : ControllerBase
 
     // PUT api/settings/closed-days/123
     [HttpPut("closed-days/{id:long}")]
+    [Authorize(Policy = Permissions.ManageStaff)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> UpdateClosedDay(long id, [FromBody] ActionClosedDayCommand cmd, CancellationToken ct)
@@ -72,6 +77,7 @@ public class SettingsController(IMediator mediator) : ControllerBase
 
     // DELETE api/settings/closed-days/123 (the row is kept and marked inactive)
     [HttpDelete("closed-days/{id:long}")]
+    [Authorize(Policy = Permissions.ManageStaff)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> DeleteClosedDay(long id, CancellationToken ct)
