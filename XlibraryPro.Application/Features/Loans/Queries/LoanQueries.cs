@@ -4,24 +4,42 @@ using XlibraryPro.Domain.Interfaces;
 
 namespace XlibraryPro.Application.Features.Loans.Queries;
 
-public record GetAllLoansQuery : IRequest<IEnumerable<LoanDto>>;
-public record GetOverdueLoansQuery : IRequest<IEnumerable<LoanDto>>;
+/// <summary>
+/// One page of loans. Status is null, "active", "overdue" or "returned". Members' phone numbers
+/// are left out unless IncludePhone is set, which only the overdue list does (D-51).
+/// </summary>
+public record GetLoansQuery(
+    string? Status = null, string? Search = null, int Page = 1, int PageSize = GetLoansQuery.DefaultPageSize,
+    bool IncludePhone = false)
+    : IRequest<LoanListDto>
+{
+    public const int DefaultPageSize = 20;
+    public const int MaxPageSize = 100;
+}
+public record GetLoanSummaryQuery : IRequest<LoanSummaryDto>;
 public record GetLoanByIdQuery(long Id) : IRequest<LoanDto?>;
 public record GetBorrowerQuery(long EntranceId) : IRequest<BorrowerDto?>;
 public record GetNewDueDateQuery : IRequest<NewDueDateDto?>;
 
-public class GetAllLoansHandler(ILoanRepository repo, TimeProvider clock)
-    : IRequestHandler<GetAllLoansQuery, IEnumerable<LoanDto>>
+public class GetLoansHandler(ILoanRepository repo, TimeProvider clock) : IRequestHandler<GetLoansQuery, LoanListDto>
 {
-    public async Task<IEnumerable<LoanDto>> Handle(GetAllLoansQuery request, CancellationToken ct)
-        => (await repo.GetAllAsync(clock.LibraryToday(), ct)).Select(LoanDto.From);
+    public async Task<LoanListDto> Handle(GetLoansQuery request, CancellationToken ct)
+    {
+        var page = await repo.GetPageAsync(
+            clock.LibraryToday(), request.Status, request.Search, Math.Max(request.Page, 1),
+            Math.Clamp(request.PageSize, 1, GetLoansQuery.MaxPageSize), ct);
+        var items = page.Items.Select(LoanDto.From);
+        if (!request.IncludePhone)
+            items = items.Select(l => l with { MemberPhone = null });
+        return new LoanListDto(items.ToList(), page.Total);
+    }
 }
 
-public class GetOverdueLoansHandler(ILoanRepository repo, TimeProvider clock)
-    : IRequestHandler<GetOverdueLoansQuery, IEnumerable<LoanDto>>
+public class GetLoanSummaryHandler(ILoanRepository repo, TimeProvider clock)
+    : IRequestHandler<GetLoanSummaryQuery, LoanSummaryDto>
 {
-    public async Task<IEnumerable<LoanDto>> Handle(GetOverdueLoansQuery request, CancellationToken ct)
-        => (await repo.GetOverdueAsync(clock.LibraryToday(), ct)).Select(LoanDto.From);
+    public async Task<LoanSummaryDto> Handle(GetLoanSummaryQuery request, CancellationToken ct)
+        => LoanSummaryDto.From(await repo.GetSummaryAsync(clock.LibraryToday(), ct));
 }
 
 public class GetLoanByIdHandler(ILoanRepository repo, TimeProvider clock)

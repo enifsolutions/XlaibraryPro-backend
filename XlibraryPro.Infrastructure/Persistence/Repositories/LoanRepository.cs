@@ -8,14 +8,31 @@ namespace XlibraryPro.Infrastructure.Persistence.Repositories;
 
 public class LoanRepository(IConnectionFactory db, ICurrentLibrarian? current = null) : ILoanRepository
 {
-    public Task<IEnumerable<LoanModel>> GetAllAsync(DateOnly today, CancellationToken ct = default)
-        => QueryAsync(today, null, false, ct);
+    public async Task<LoanPage> GetPageAsync(
+        DateOnly today, string? status, string? search, int page, int pageSize, CancellationToken ct = default)
+    {
+        using var conn = db.CreateConnection();
+        var rows = (await conn.QueryAsync<LoanPageRow>(new CommandDefinition(
+            "SELECT * FROM fn_get_loans_page(@p_today, @p_status, @p_search, @p_page, @p_page_size)",
+            new { p_today = today, p_status = status, p_search = search, p_page = page, p_page_size = pageSize },
+            cancellationToken: ct))).ToList();
+        return new LoanPage(rows, rows.Count == 0 ? 0 : rows[0].TotalCount);
+    }
 
-    public Task<IEnumerable<LoanModel>> GetOverdueAsync(DateOnly today, CancellationToken ct = default)
-        => QueryAsync(today, null, true, ct);
+    public async Task<LoanSummaryModel> GetSummaryAsync(DateOnly today, CancellationToken ct = default)
+    {
+        using var conn = db.CreateConnection();
+        return await conn.QuerySingleAsync<LoanSummaryModel>(new CommandDefinition(
+            "SELECT * FROM fn_get_loan_summary(@p_today)", new { p_today = today }, cancellationToken: ct));
+    }
 
     public async Task<LoanModel?> GetByIdAsync(long id, DateOnly today, CancellationToken ct = default)
-        => (await QueryAsync(today, id, false, ct)).FirstOrDefault();
+    {
+        using var conn = db.CreateConnection();
+        return await conn.QueryFirstOrDefaultAsync<LoanModel>(new CommandDefinition(
+            "SELECT * FROM fn_get_loans(@p_today, @p_loan_id, false)",
+            new { p_today = today, p_loan_id = id }, cancellationToken: ct));
+    }
 
     public async Task<BorrowerModel?> GetBorrowerAsync(long entranceId, CancellationToken ct = default)
     {
@@ -48,14 +65,5 @@ public class LoanRepository(IConnectionFactory db, ICurrentLibrarian? current = 
         await conn.ExecuteAsync(new CommandDefinition(
             "sp_action_loan", p, commandType: CommandType.StoredProcedure, cancellationToken: ct));
         return new LoanActionOutcome(p.Get<int>("v_out"), p.Get<long?>("p_id") ?? 0, p.Get<string?>("p_reason"));
-    }
-
-    private async Task<IEnumerable<LoanModel>> QueryAsync(DateOnly today, long? loanId, bool overdueOnly, CancellationToken ct)
-    {
-        using var conn = db.CreateConnection();
-        return await conn.QueryAsync<LoanModel>(new CommandDefinition(
-            "SELECT * FROM fn_get_loans(@p_today, @p_loan_id, @p_overdue_only)",
-            new { p_today = today, p_loan_id = loanId, p_overdue_only = overdueOnly },
-            cancellationToken: ct));
     }
 }

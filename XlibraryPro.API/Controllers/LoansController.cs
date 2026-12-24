@@ -1,3 +1,4 @@
+using System.Globalization;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -11,17 +12,45 @@ namespace XlibraryPro.API.Controllers;
 [Route("api/[controller]")]
 public class LoansController(IMediator mediator) : ControllerBase
 {
-    // GET api/loans
+    public const string TotalHeader = "X-Total-Count";
+
+    // GET api/loans?status=active|overdue|returned&search=&page=1&pageSize=20
+    // A plain array of one page; how many match in all is in the X-Total-Count header.
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<LoanDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetAll(CancellationToken ct)
-        => Ok(await mediator.Send(new GetAllLoansQuery(), ct));
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetAll(
+        CancellationToken ct, [FromQuery] string? status = null, [FromQuery] string? search = null,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = GetLoansQuery.DefaultPageSize)
+    {
+        var wanted = string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToLowerInvariant();
+        if (wanted is not (null or "active" or "overdue" or "returned"))
+            return BadRequest(new { error = "Unknown status." });
+        return await PageAsync(new GetLoansQuery(wanted, search, page, pageSize), ct);
+    }
 
-    // GET api/loans/overdue
+    // GET api/loans/overdue?search=&page=1&pageSize=20  (with the members' phone numbers)
     [HttpGet("overdue")]
     [ProducesResponseType(typeof(IEnumerable<LoanDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetOverdue(CancellationToken ct)
-        => Ok(await mediator.Send(new GetOverdueLoansQuery(), ct));
+    public Task<IActionResult> GetOverdue(
+        CancellationToken ct, [FromQuery] string? search = null,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = GetLoansQuery.DefaultPageSize)
+        => PageAsync(new GetLoansQuery("overdue", search, page, pageSize, IncludePhone: true), ct);
+
+    // GET api/loans/summary
+    [HttpGet("summary")]
+    [ProducesResponseType(typeof(LoanSummaryDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSummary(CancellationToken ct)
+        => Ok(await mediator.Send(new GetLoanSummaryQuery(), ct));
+
+    private async Task<IActionResult> PageAsync(GetLoansQuery query, CancellationToken ct)
+    {
+        var result = await mediator.Send(query, ct);
+        // No response exists when a test calls the action directly.
+        if (HttpContext is not null)
+            Response.Headers[TotalHeader] = result.Total.ToString(CultureInfo.InvariantCulture);
+        return Ok(result.Items);
+    }
 
     // GET api/loans/123
     [HttpGet("{id:long}")]
