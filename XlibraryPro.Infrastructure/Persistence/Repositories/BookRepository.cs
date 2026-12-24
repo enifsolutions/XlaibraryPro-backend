@@ -29,7 +29,7 @@ public class BookRepository(IConnectionFactory db) : IBookRepository
     public async Task<Book?> GetByIsbnAsync(string isbn, CancellationToken ct = default)
     {
         using var conn = db.CreateConnection();
-        var rows = await conn.QueryAsync<Book>("SELECT * FROM fn_get_books()");
+        var rows = await conn.QueryAsync<Book>("SELECT * FROM fn_get_books_list()");
         return rows.FirstOrDefault(b => b.Isbn != null && b.Isbn == isbn);
     }
 
@@ -42,31 +42,31 @@ public class BookRepository(IConnectionFactory db) : IBookRepository
     public async Task<IEnumerable<Book>> SearchAsync(string searchTerm, CancellationToken ct = default)
     {
         using var conn = db.CreateConnection();
-        return await conn.QueryAsync<Book>("SELECT * FROM fn_search_books(@p_term)", new { p_term = searchTerm });
+        return await conn.QueryAsync<Book>("SELECT book_id AS id, * FROM fn_search_books(@p_term)", new { p_term = searchTerm });
     }
 
     public async Task<IEnumerable<Book>> GetByAuthorAsync(long authorId, CancellationToken ct = default)
     {
         using var conn = db.CreateConnection();
-        return await conn.QueryAsync<Book>("SELECT * FROM fn_get_books_by_author(@p_author_id)", new { p_author_id = authorId });
+        return await conn.QueryAsync<Book>("SELECT book_id AS id, * FROM fn_get_books_by_author(@p_author_id)", new { p_author_id = authorId });
     }
 
     public async Task<IEnumerable<Book>> GetByGenreAsync(long genreId, CancellationToken ct = default)
     {
         using var conn = db.CreateConnection();
-        return await conn.QueryAsync<Book>("SELECT * FROM fn_get_books_by_genre(@p_genre_id)", new { p_genre_id = genreId });
+        return await conn.QueryAsync<Book>("SELECT book_id AS id, * FROM fn_get_books_by_genre(@p_genre_id)", new { p_genre_id = genreId });
     }
 
     public async Task<IEnumerable<Book>> GetByPublisherAsync(long publisherId, CancellationToken ct = default)
     {
         using var conn = db.CreateConnection();
-        return await conn.QueryAsync<Book>("SELECT * FROM fn_get_books_by_publisher(@p_publisher_id)", new { p_publisher_id = publisherId });
+        return await conn.QueryAsync<Book>("SELECT book_id AS id, * FROM fn_get_books_by_publisher(@p_publisher_id)", new { p_publisher_id = publisherId });
     }
 
     public async Task<IEnumerable<Book>> GetByDeweyClassAsync(long deweyId, CancellationToken ct = default)
     {
         using var conn = db.CreateConnection();
-        return await conn.QueryAsync<Book>("SELECT * FROM fn_get_books_by_dewey(@p_dewey_id)", new { p_dewey_id = deweyId });
+        return await conn.QueryAsync<Book>("SELECT book_id AS id, * FROM fn_get_books_by_dewey(@p_dewey_id)", new { p_dewey_id = deweyId });
     }
 
     public async Task<bool> ExistsAsync(long id, CancellationToken ct = default)
@@ -79,7 +79,7 @@ public class BookRepository(IConnectionFactory db) : IBookRepository
     public async Task<bool> IsbnExistsAsync(string isbn, long? excludeBookId = null, CancellationToken ct = default)
     {
         using var conn = db.CreateConnection();
-        var rows = await conn.QueryAsync<Book>("SELECT * FROM fn_get_books()");
+        var rows = await conn.QueryAsync<Book>("SELECT * FROM fn_get_books_list()");
         return rows.Any(b => b.Isbn != null && b.Isbn == isbn && b.Id != excludeBookId);
     }
 
@@ -193,7 +193,7 @@ public class BookRepository(IConnectionFactory db) : IBookRepository
             "CALL sp_action_book(@v_out, @p_book_id, @p_title, @p_description , @p_isbn, @p_pages, " +
             "@p_primary_language_id, @p_book_type_id, @p_dewey_id, @p_publisher_id, " +
             "@p_place_of_publication, @p_publication_year, @p_copyright_year, " +
-            "@p_edition_statement, @p_notes, @p_action)",
+            "@p_edition_statement, @p_notes, @p_cover_image_url, @p_action)",
             new
             {
                 v_out                  = 0,
@@ -211,6 +211,7 @@ public class BookRepository(IConnectionFactory db) : IBookRepository
                 p_copyright_year       = (int?)null,
                 p_edition_statement    = (string?)null,
                 p_notes                = (string?)null,
+                p_cover_image_url      = (string?)null,
                 p_action               = "DELETE"
             });
 

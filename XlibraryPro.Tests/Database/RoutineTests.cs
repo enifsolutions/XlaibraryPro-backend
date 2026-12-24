@@ -1,0 +1,210 @@
+using Dapper;
+using FluentAssertions;
+
+namespace XlibraryPro.Tests.Database;
+
+/// <summary>Calls every routine in the schema against PostgreSQL. Each case is rolled back.</summary>
+[Collection(DatabaseCollection.Name)]
+public class RoutineTests(TestDatabase database)
+{
+    private static readonly Dictionary<string, Func<RoutineSeed, Task>> Cases = new()
+    {
+        // lists
+        ["fn_get_all_authors"]         = s => Contains(s, "fn_get_all_authors()", "author_id", s.AuthorId),
+        ["fn_get_authors"]             = s => Contains(s, "fn_get_authors()", "author_id", s.AuthorId),
+        ["fn_get_all_book_statuses"]   = s => Contains(s, "fn_get_all_book_statuses()", "book_status_id", s.BookStatusId),
+        ["fn_get_book_statuses"]       = s => Contains(s, "fn_get_book_statuses()", "book_status_id", s.BookStatusId),
+        ["fn_get_all_book_types"]      = s => Contains(s, "fn_get_all_book_types()", "book_type_id", s.BookTypeId),
+        ["fn_get_book_types"]          = s => Contains(s, "fn_get_book_types()", "book_type_id", s.BookTypeId),
+        ["fn_get_all_colour_codes"]    = s => Contains(s, "fn_get_all_colour_codes()", "colour_code_id", s.ColourCodeId),
+        ["fn_get_all_dewey_classes"]   = s => Contains(s, "fn_get_all_dewey_classes()", "dewey_id", s.DeweyId),
+        ["fn_get_dewey_classes"]       = s => Contains(s, "fn_get_dewey_classes()", "dewey_id", s.DeweyId),
+        ["fn_get_all_genres"]          = s => Contains(s, "fn_get_all_genres()", "genre_form_id", s.GenreId),
+        ["fn_get_genres"]              = s => Contains(s, "fn_get_genres()", "genre_form_id", s.GenreId),
+        ["fn_get_all_languages"]       = s => Contains(s, "fn_get_all_languages()", "language_id", s.LanguageId),
+        ["fn_get_languages"]           = s => Contains(s, "fn_get_languages()", "language_id", s.LanguageId),
+        ["fn_get_all_loan_statuses"]   = s => Contains(s, "fn_get_all_loan_statuses()", "loan_status_id", s.LoanStatusId),
+        ["fn_get_all_member_statuses"] = s => Contains(s, "fn_get_all_member_statuses()", "member_status_id", s.MemberStatusId),
+        ["fn_get_all_publishers"]      = s => Contains(s, "fn_get_all_publishers()", "publisher_id", s.PublisherId),
+        ["fn_get_publishers"]          = s => Contains(s, "fn_get_publishers()", "publisher_id", s.PublisherId),
+        ["fn_get_all_shelf_types"]     = s => Contains(s, "fn_get_all_shelf_types()", "shelf_type_id", s.ShelfTypeId),
+        ["fn_get_shelf_types"]         = s => Contains(s, "fn_get_shelf_types()", "shelf_type_id", s.ShelfTypeId),
+        ["fn_get_all_student_batches"] = s => Contains(s, "fn_get_all_student_batches()", "student_batch_id", s.BatchId),
+
+        // by id
+        ["fn_get_author"]        = s => Contains(s, $"fn_get_author({s.AuthorId})", "author_id", s.AuthorId),
+        ["fn_get_book_status"]   = s => Contains(s, $"fn_get_book_status({s.BookStatusId})", "book_status_id", s.BookStatusId),
+        ["fn_get_book_type"]     = s => Contains(s, $"fn_get_book_type({s.BookTypeId})", "book_type_id", s.BookTypeId),
+        ["fn_get_colour_code"]   = s => Contains(s, $"fn_get_colour_code({s.ColourCodeId})", "colour_code_id", s.ColourCodeId),
+        ["fn_get_dewey_class"]   = s => Contains(s, $"fn_get_dewey_class({s.DeweyId})", "dewey_id", s.DeweyId),
+        ["fn_get_genre"]         = s => Contains(s, $"fn_get_genre({s.GenreId})", "genre_form_id", s.GenreId),
+        ["fn_get_language"]      = s => Contains(s, $"fn_get_language({s.LanguageId})", "language_id", s.LanguageId),
+        ["fn_get_loan_status"]   = s => Contains(s, $"fn_get_loan_status({s.LoanStatusId})", "loan_status_id", s.LoanStatusId),
+        ["fn_get_member_status"] = s => Contains(s, $"fn_get_member_status({s.MemberStatusId})", "member_status_id", s.MemberStatusId),
+        ["fn_get_publisher"]     = s => Contains(s, $"fn_get_publisher({s.PublisherId})", "publisher_id", s.PublisherId),
+        ["fn_get_shelf_type"]    = s => Contains(s, $"fn_get_shelf_type({s.ShelfTypeId})", "shelf_type_id", s.ShelfTypeId),
+        ["fn_get_student_batch"] = s => Contains(s, $"fn_get_student_batch({s.BatchId})", "student_batch_id", s.BatchId),
+
+        // books and copies
+        ["fn_get_book"]               = s => Contains(s, $"fn_get_book({s.BookId})", "id", s.BookId),
+        ["fn_get_books"]              = s => Contains(s, "fn_get_books()", "book_id", s.BookId),
+        ["fn_get_books_list"]         = s => Contains(s, "fn_get_books_list()", "id", s.BookId),
+        ["fn_get_book_authors"]       = s => Contains(s, $"fn_get_book_authors({s.BookId})", "author_id", s.AuthorId),
+        ["fn_get_book_genres"]        = s => Contains(s, $"fn_get_book_genres({s.BookId})", "genre_form_id", s.GenreId),
+        ["fn_get_books_by_author"]    = s => Contains(s, $"fn_get_books_by_author({s.AuthorId})", "book_id", s.BookId),
+        ["fn_get_books_by_dewey"]     = s => Contains(s, $"fn_get_books_by_dewey({s.DeweyId})", "book_id", s.BookId),
+        ["fn_get_books_by_genre"]     = s => Contains(s, $"fn_get_books_by_genre({s.GenreId})", "book_id", s.BookId),
+        ["fn_get_books_by_publisher"] = s => Contains(s, $"fn_get_books_by_publisher({s.PublisherId})", "book_id", s.BookId),
+        ["fn_get_book_copies"]        = s => Contains(s, $"fn_get_book_copies({s.BookId})", "book_copies_id", s.CopyId),
+        ["fn_get_available_copies"]   = s => Contains(s, $"fn_get_available_copies({s.BookId})", "book_copies_id", s.CopyId),
+        ["fn_get_copy_by_barcode"]    = s => Contains(s, $"fn_get_copy_by_barcode('{s.Barcode}')", "book_copies_id", s.CopyId),
+
+        // search
+        ["fn_search_authors"] = s => Contains(s, $"fn_search_authors('{s.Tag}')", "author_id", s.AuthorId),
+        ["fn_search_books"]   = s => Contains(s, $"fn_search_books('{s.Tag}')", "book_id", s.BookId),
+        ["fn_search_dewey"]   = s => Contains(s, $"fn_search_dewey('{s.Tag}')", "dewey_id", s.DeweyId),
+
+        // writes: ADD is exercised by the seed, UPDATE here
+        ["sp_action_author"] = s => Update(s,
+            $"CALL sp_action_author(0, {s.AuthorId}, 'New', NULL, 'Name', '1900-01-01', '1980-05-05', 'n', 'UPDATE')",
+            $"SELECT count(*) FROM tblauthor WHERE author_id = {s.AuthorId} AND first_name = 'New' AND death_date = '1980-05-05'"),
+        ["sp_action_book_status"] = s => Update(s,
+            $"CALL sp_action_book_status(0, {s.BookStatusId}, 'changed', 'UPDATE')",
+            $"SELECT count(*) FROM tblbook_status WHERE book_status_id = {s.BookStatusId} AND book_status = 'changed'"),
+        ["sp_action_book_type"] = s => Update(s,
+            $"CALL sp_action_book_type(0, {s.BookTypeId}, 'changed', 'UPDATE')",
+            $"SELECT count(*) FROM tblbook_type WHERE book_type_id = {s.BookTypeId} AND book_type = 'changed'"),
+        ["sp_action_colour_code"] = s => Update(s,
+            $"CALL sp_action_colour_code(0, {s.ColourCodeId}, 'changed', 9, 'UPDATE')",
+            $"SELECT count(*) FROM tblcolour_code WHERE colour_code_id = {s.ColourCodeId} AND rotational_order = 9"),
+        ["sp_action_dewey_class"] = s => Update(s,
+            $"CALL sp_action_dewey_class(0, {s.DeweyId}, '999', 'changed', 'UPDATE')",
+            $"SELECT count(*) FROM tbldewey_class WHERE dewey_id = {s.DeweyId} AND dewey_caption = 'changed'"),
+        ["sp_action_genre"] = s => Update(s,
+            $"CALL sp_action_genre(0, {s.GenreId}, 'changed', 'UPDATE')",
+            $"SELECT count(*) FROM tblgenre_form WHERE genre_form_id = {s.GenreId} AND genre_form_name = 'changed'"),
+        ["sp_action_language"] = s => Update(s,
+            $"CALL sp_action_language(0, {s.LanguageId}, 'changed', 'UPDATE')",
+            $"SELECT count(*) FROM tbllanguage WHERE language_id = {s.LanguageId} AND language = 'changed'"),
+        ["sp_action_loan_status"] = s => Update(s,
+            $"CALL sp_action_loan_status(0, {s.LoanStatusId}, 'changed', 'UPDATE')",
+            $"SELECT count(*) FROM tblloan_status WHERE loan_status_id = {s.LoanStatusId} AND loan_status = 'changed'"),
+        ["sp_action_member_status"] = s => Update(s,
+            $"CALL sp_action_member_status(0, {s.MemberStatusId}, 'changed', 'UPDATE')",
+            $"SELECT count(*) FROM tblmember_status WHERE member_status_id = {s.MemberStatusId} AND status = 'changed'"),
+        ["sp_action_publisher"] = s => Update(s,
+            $"CALL sp_action_publisher(0, {s.PublisherId}, 'changed', 'UPDATE')",
+            $"SELECT count(*) FROM tblpublisher WHERE publisher_id = {s.PublisherId} AND publisher_name = 'changed'"),
+        ["sp_action_shelf_type"] = s => Update(s,
+            $"CALL sp_action_shelf_type(0, {s.ShelfTypeId}, 'changed', 'UPDATE')",
+            $"SELECT count(*) FROM tblshelf_type WHERE shelf_type_id = {s.ShelfTypeId} AND shelf_type = 'changed'"),
+        ["sp_action_student_batch"] = s => Update(s,
+            $"CALL sp_action_student_batch(0, {s.BatchId}, 'changed', 2030, {s.ColourCodeId}, 7, 'UPDATE')",
+            $"SELECT count(*) FROM tblstudent_batch WHERE student_batch_id = {s.BatchId} AND school_year = 2030"),
+        ["sp_action_book"] = async s =>
+        {
+            await Update(s,
+                $"CALL sp_action_book(0, {s.BookId}, 'changed', NULL, NULL, 1, {s.LanguageId}, {s.BookTypeId}, {s.DeweyId}, {s.PublisherId}, NULL, NULL, NULL, NULL, NULL, NULL, 'UPDATE')",
+                $"SELECT count(*) FROM tblbook WHERE book_id = {s.BookId} AND title = 'changed' AND cover_image_url = '/c.jpg'");
+            await Update(s,
+                $"CALL sp_action_book(0, {s.BookId}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'DELETE')",
+                $"SELECT count(*) FROM tblbook WHERE book_id = {s.BookId} AND NOT is_active");
+            (await Count(s, $"SELECT count(*) FROM fn_get_book({s.BookId})")).Should().Be(0);
+            (await Count(s, $"SELECT count(*) FROM fn_get_books_list() WHERE id = {s.BookId}")).Should().Be(0);
+            (await Count(s, $"SELECT count(*) FROM fn_search_books('changed') WHERE book_id = {s.BookId}")).Should().Be(0);
+        },
+        ["sp_action_book_copy"] = async s =>
+        {
+            await Update(s,
+                $"CALL sp_action_book_copy(0, {s.CopyId}, {s.BookId}, '{s.Barcode}-2', {s.BookStatusId}, {s.ShelfTypeId}, 'B2', '2025-01-01', 'Fair', NULL, 'UPDATE')",
+                $"SELECT count(*) FROM tblbook_copies WHERE book_copies_id = {s.CopyId} AND barcode_id = '{s.Barcode}-2'");
+            await Update(s,
+                $"CALL sp_action_book_copy(0, {s.CopyId}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'DELETE')",
+                $"SELECT count(*) FROM tblbook_copies WHERE book_copies_id = {s.CopyId} AND NOT is_active");
+            (await Count(s, $"SELECT count(*) FROM fn_get_book_copies({s.BookId})")).Should().Be(0);
+            (await Count(s, $"SELECT total_copies FROM fn_get_book({s.BookId})")).Should().Be(0);
+        },
+        ["sp_action_book_author"] = async s =>
+        {
+            await s.ActionAsync($"CALL sp_action_book_author(0, {s.BookId}, {s.AuthorId}, 'Author', 'DELETE')", new { });
+            (await Count(s, $"SELECT count(*) FROM fn_get_book_authors({s.BookId})")).Should().Be(0);
+        },
+        ["sp_action_book_genre"] = async s =>
+        {
+            await s.ActionAsync($"CALL sp_action_book_genre(0, {s.BookId}, {s.GenreId}, 'DELETE')", new { });
+            (await Count(s, $"SELECT count(*) FROM fn_get_book_genres({s.BookId})")).Should().Be(0);
+        },
+        ["sp_sync_book_authors"] = async s =>
+        {
+            await s.Db.ExecuteAsync("CALL sp_sync_book_authors(@book, @ids)", new { book = s.BookId, ids = new[] { s.AuthorId } });
+            (await Count(s, $"SELECT count(*) FROM fn_get_book_authors({s.BookId})")).Should().Be(1);
+        },
+        ["sp_sync_book_genres"] = async s =>
+        {
+            await s.Db.ExecuteAsync("CALL sp_sync_book_genres(@book, @ids)", new { book = s.BookId, ids = Array.Empty<long>() });
+            (await Count(s, $"SELECT count(*) FROM fn_get_book_genres({s.BookId})")).Should().Be(0);
+        },
+
+        // support routines
+        ["generate_id"] = async s =>
+            (await Count(s, "SELECT generate_id('seq_book')")).Should().BeGreaterThan(2_000_000_000_000_000),
+        ["fn_update_member_timestamp"] = async s =>
+        {
+            var id = await s.Db.ExecuteScalarAsync<long>(
+                "INSERT INTO tblmember (first_name, last_name, member_status_id, student_batch_id, updated_at) " +
+                "VALUES ('A', 'B', @status, @batch, '2000-01-01') RETURNING entrance_id",
+                new { status = s.MemberStatusId, batch = s.BatchId });
+            await s.Db.ExecuteAsync("UPDATE tblmember SET notes = 'x' WHERE entrance_id = @id", new { id });
+            (await Count(s, $"SELECT count(*) FROM tblmember WHERE entrance_id = {id} AND updated_at > '2001-01-01'"))
+                .Should().Be(1);
+        },
+    };
+
+    public static IEnumerable<object[]> RoutineNames => Cases.Keys.Select(name => new object[] { name });
+
+    [Theory]
+    [MemberData(nameof(RoutineNames))]
+    public async Task Routine_Works(string name)
+    {
+        await using var connection = await database.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+
+        var seed = await RoutineSeed.CreateAsync(connection);
+        await Cases[name](seed);
+
+        await transaction.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task EveryRoutineInTheSchema_HasExactlyOneTestCase()
+    {
+        await using var connection = await database.OpenAsync();
+        var routines = await connection.QueryAsync<string>(
+            "SELECT p.proname::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace " +
+            "WHERE n.nspname = 'public' AND NOT EXISTS " +
+            "(SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')");
+
+        // A second overload of a routine would show up here as a duplicate.
+        routines.Should().BeEquivalentTo(Cases.Keys);
+    }
+
+    [Fact]
+    public async Task WriteRoutine_WithUnknownAction_Returns99()
+    {
+        await using var connection = await database.OpenAsync();
+        var result = await connection.ExecuteScalarAsync<int>("CALL sp_action_language(0, 0, 'x', 'DELETE')");
+        result.Should().Be(99);
+    }
+
+    private static Task<long> Count(RoutineSeed seed, string sql) => seed.Db.ExecuteScalarAsync<long>(sql);
+
+    private static async Task Contains(RoutineSeed seed, string call, string idColumn, long id)
+        => (await Count(seed, $"SELECT count(*) FROM {call} WHERE {idColumn} = {id}"))
+            .Should().BeGreaterThan(0, call);
+
+    private static async Task Update(RoutineSeed seed, string call, string check)
+    {
+        await seed.ActionAsync(call, new { });
+        (await Count(seed, check)).Should().Be(1, call);
+    }
+}

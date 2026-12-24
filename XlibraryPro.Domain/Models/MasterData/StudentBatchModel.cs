@@ -3,7 +3,8 @@
 public class StudentBatchModel
 {
     public long   StudentBatchId  { get; set; }
-    public string SchoolYear      { get; set; } = string.Empty;
+    public string BatchName       { get; set; } = string.Empty;
+    public int    SchoolYear      { get; set; }
     public long   ColourCodeId    { get; set; }
     public int    MaxBooksAllowed { get; set; }
 }
