@@ -147,8 +147,21 @@ public class Book : BaseEntity, IAuditableEntity
         return copy;
     }
 
-    public int TotalCopies     => _copies.Count;
-    public int AvailableCopies => _copies.Count(c => c.IsAvailable);
+    // The read functions count copies in the database; a new Book counts the copies added to it.
+    private int? _totalCopies;
+    private int? _availableCopies;
+
+    public int TotalCopies
+    {
+        get => _totalCopies ?? _copies.Count;
+        private set => _totalCopies = value;
+    }
+
+    public int AvailableCopies
+    {
+        get => _availableCopies ?? _copies.Count(c => c.IsAvailable);
+        private set => _availableCopies = value;
+    }
 
     private void Touch() { if (Id > 0) UpdatedAt = DateTime.UtcNow; }
 

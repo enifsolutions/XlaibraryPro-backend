@@ -56,7 +56,9 @@ public class RoutineTests(TestDatabase database)
         ["fn_get_books_by_genre"]     = s => Contains(s, $"fn_get_books_by_genre({s.GenreId})", "book_id", s.BookId),
         ["fn_get_books_by_publisher"] = s => Contains(s, $"fn_get_books_by_publisher({s.PublisherId})", "book_id", s.BookId),
         ["fn_get_book_copies"]        = s => Contains(s, $"fn_get_book_copies({s.BookId})", "book_copies_id", s.CopyId),
-        ["fn_get_available_copies"]   = s => Contains(s, $"fn_get_available_copies({s.BookId})", "book_copies_id", s.CopyId),
+        ["fn_get_all_book_copies"]    = s => Contains(s, "fn_get_all_book_copies()", "book_copies_id", s.CopyId),
+        ["fn_get_book_copy"]          = s => Contains(s, $"fn_get_book_copy({s.CopyId})", "book_copies_id", s.CopyId),
+        ["fn_get_available_copies"]   = s =>Contains(s, $"fn_get_available_copies({s.BookId})", "book_copies_id", s.CopyId),
         ["fn_get_copy_by_barcode"]    = s => Contains(s, $"fn_get_copy_by_barcode('{s.Barcode}')", "book_copies_id", s.CopyId),
 
         // search
@@ -115,14 +117,68 @@ public class RoutineTests(TestDatabase database)
         },
         ["sp_action_book_copy"] = async s =>
         {
-            await Update(s,
-                $"CALL sp_action_book_copy(0, {s.CopyId}, {s.BookId}, '{s.Barcode}-2', {s.BookStatusId}, {s.ShelfTypeId}, 'B2', '2025-01-01', 'Fair', NULL, 'UPDATE')",
-                $"SELECT count(*) FROM tblbook_copies WHERE book_copies_id = {s.CopyId} AND barcode_id = '{s.Barcode}-2'");
-            await Update(s,
-                $"CALL sp_action_book_copy(0, {s.CopyId}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'DELETE')",
+            // The status change and the other details are stored; book and barcode stay.
+            await s.ActionAsync("CALL sp_action_book_status(0, 0, @v, 'ADD')", new { v = s.Tag + "-shelved" });
+            var other = await s.Db.ExecuteScalarAsync<long>(
+                "SELECT book_status_id FROM tblbook_status WHERE book_status = @v", new { v = s.Tag + "-shelved" });
+            var issued = await s.Db.ExecuteScalarAsync<long>(
+                "SELECT book_status_id FROM tblbook_status WHERE lower(book_status) = 'issued' LIMIT 1");
+
+            string Change(long id, string barcode, long status) =>
+                $"CALL sp_action_book_copy(0, {id}, {s.BookId}, {barcode}, {status}, {s.ShelfTypeId}, 'B2', '2025-01-01', 99.50, 'Fair', 'n', 'UPDATE')";
+            string Add(string book, string barcode, long status) =>
+                $"CALL sp_action_book_copy(0, 0, {book}, {barcode}, {status}, NULL, NULL, NULL, NULL, 'Good', NULL, 'ADD')";
+            var delete = $"CALL sp_action_book_copy(0, {s.CopyId}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'DELETE')";
+
+            await Update(s, Change(s.CopyId, "NULL", other),
+                $"SELECT count(*) FROM tblbook_copies WHERE book_copies_id = {s.CopyId} AND book_status_id = {other} " +
+                $"AND shelf_location = 'B2' AND purchase_price = 99.50 AND barcode_id = '{s.Barcode}'");
+
+            // Barcodes are stored trimmed, and the new ID is returned.
+            var (added, newId) = await s.Db.QuerySingleAsync<(int, long)>(
+                Add($"{s.BookId}", $"'  {s.Barcode}-n  '", s.BookStatusId));
+            added.Should().Be(1);
+            (await Count(s, $"SELECT count(*) FROM tblbook_copies WHERE book_copies_id = {newId} AND barcode_id = '{s.Barcode}-n'"))
+                .Should().Be(1);
+
+            string[] rejected =
+            [
+                // duplicate, padded duplicate, blank, unknown book, Issued, unknown status
+                Add($"{s.BookId}", $"'{s.Barcode}'", s.BookStatusId),
+                Add($"{s.BookId}", $"' {s.Barcode} '", s.BookStatusId),
+                Add($"{s.BookId}", "'   '", s.BookStatusId),
+                Add("-1", $"'{s.Barcode}-x'", s.BookStatusId),
+                Add($"{s.BookId}", $"'{s.Barcode}-x'", issued),
+                Add($"{s.BookId}", $"'{s.Barcode}-x'", -1),
+                // changed barcode, hand-set Issued, unknown status, unknown copy, unknown action
+                Change(s.CopyId, $"'{s.Barcode}-2'", other),
+                Change(s.CopyId, "NULL", issued),
+                Change(s.CopyId, "NULL", -1),
+                Change(-1, "NULL", other),
+                $"CALL sp_action_book_copy(0, {s.CopyId}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'OTHER')",
+            ];
+            foreach (var call in rejected)
+                (await s.Db.ExecuteScalarAsync<int>(call)).Should().Be(99, call);
+
+            // While a loan is open the status is fixed and the copy stays.
+            await s.Db.ExecuteAsync(
+                "INSERT INTO tblloan (due_date, book_copies_id, entrance_id) VALUES (now(), @copy, @member)",
+                new { copy = s.CopyId, member = s.MemberId });
+            (await s.Db.ExecuteScalarAsync<int>(Change(s.CopyId, "NULL", s.BookStatusId))).Should().Be(99);
+            (await s.Db.ExecuteScalarAsync<int>(delete)).Should().Be(99);
+            await s.ActionAsync(Change(s.CopyId, "NULL", other), new { });
+            await s.Db.ExecuteAsync("UPDATE tblloan SET return_date = now() WHERE book_copies_id = @copy", new { copy = s.CopyId });
+
+            await Update(s, delete,
                 $"SELECT count(*) FROM tblbook_copies WHERE book_copies_id = {s.CopyId} AND NOT is_active");
-            (await Count(s, $"SELECT count(*) FROM fn_get_book_copies({s.BookId})")).Should().Be(0);
-            (await Count(s, $"SELECT total_copies FROM fn_get_book({s.BookId})")).Should().Be(0);
+            (await s.Db.ExecuteScalarAsync<int>(delete)).Should().Be(99);
+            (await s.Db.ExecuteScalarAsync<int>(Add($"{s.BookId}", $"'{s.Barcode}'", s.BookStatusId)))
+                .Should().Be(99, "a withdrawn copy keeps its barcode");
+            (await Count(s, $"SELECT count(*) FROM fn_get_book_copies({s.BookId}) WHERE book_copies_id = {s.CopyId}"))
+                .Should().Be(0);
+            (await Count(s, $"SELECT total_copies FROM fn_get_book({s.BookId})")).Should().Be(1);
+            (await Count(s, "SELECT count(*) FROM tblerror_log WHERE procedure = 'sp_action_book_copy' " +
+                "AND error !~ '^SQLSTATE [0-9A-Z]{5}$'")).Should().Be(0);
         },
         ["sp_action_book_author"] = async s =>
         {

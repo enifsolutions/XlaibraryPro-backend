@@ -1,5 +1,6 @@
 using XlibraryPro.Domain.Entities;
 using XlibraryPro.Domain.Models;
+using XlibraryPro.Domain.Models.BookCopies;
 
 
 namespace XlibraryPro.Domain.Interfaces;
@@ -32,12 +33,10 @@ public interface IBookRepository
 
 public interface IBookCopyRepository
 {
-    Task<BookCopy?> GetByIdAsync(long id, CancellationToken ct = default);
-    Task<BookCopy?> GetByBarcodeAsync(string barcode, CancellationToken ct = default);
-    Task<IEnumerable<BookCopy>> GetByBookIdAsync(long bookId, CancellationToken ct = default);
-    Task<IEnumerable<BookCopy>> GetAvailableCopiesAsync(long bookId, CancellationToken ct = default);
-    Task AddAsync(BookCopy copy, CancellationToken ct = default);
-    Task UpdateAsync(BookCopy copy, CancellationToken ct = default);
-    Task DeleteAsync(long id, CancellationToken ct = default);
-    Task<bool> BarcodeExistsAsync(string barcode, long? excludeCopyId = null, CancellationToken ct = default);
+    Task<IEnumerable<BookCopyModel>> GetAllAsync(CancellationToken ct = default);
+    Task<IEnumerable<BookCopyModel>> GetByBookIdAsync(long bookId, CancellationToken ct = default);
+    Task<BookCopyModel?> GetByIdAsync(long id, CancellationToken ct = default);
+    /// <summary>Also returns a withdrawn copy: its barcode stays reserved.</summary>
+    Task<BookCopyModel?> GetByBarcodeAsync(string barcode, CancellationToken ct = default);
+    Task<BookCopyActionOutcome> ActionAsync(BookCopyWriteModel copy, string vAction, CancellationToken ct = default);
 }

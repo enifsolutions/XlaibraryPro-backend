@@ -117,7 +117,9 @@ public class BookRepository(IConnectionFactory db) : IBookRepository
 
     public async Task<long> AddAsync(Book book, CancellationToken ct = default)
     {
+        // One open connection for both statements: currval belongs to the session.
         using var conn = db.CreateConnection();
+        conn.Open();
         var result = await conn.QuerySingleAsync<SpResult>(
             "CALL sp_action_book(@v_out, @p_book_id, @p_title, @p_description, @p_isbn, @p_pages, " +
             "@p_primary_language_id, @p_book_type_id, @p_dewey_id, @p_publisher_id, " +
@@ -147,10 +149,10 @@ public class BookRepository(IConnectionFactory db) : IBookRepository
         if (result.v_out == 99)
             throw new Exception("sp_action_book returned error on ADD.");
 
-        // Return the newly generated ID from the DB
-        using var conn2 = db.CreateConnection();
-        return await conn2.QuerySingleAsync<long>(
-            "SELECT book_id FROM tblbook ORDER BY book_id DESC LIMIT 1");
+        // generate_id is the date followed by the eight-digit sequence value.
+        return await conn.QuerySingleAsync<long>(
+            "SELECT book_id FROM tblbook WHERE book_id % 100000000 = currval('seq_book') " +
+            "ORDER BY book_id DESC LIMIT 1");
     }
 
     public async Task UpdateAsync(Book book, CancellationToken ct = default)
