@@ -1,4 +1,5 @@
 using Serilog;
+using Serilog.Events;
 using XlibraryPro.API.Middleware;
 using XlibraryPro.Application;
 using XlibraryPro.Infrastructure;
@@ -6,8 +7,10 @@ using XlibraryPro.Infrastructure;
 var builder = WebApplication.CreateBuilder(args);
 
 // Serilog
+// The request diagnostics log the query string, which carries member search terms (personal data).
 builder.Host.UseSerilog((ctx, config) =>
-    config.ReadFrom.Configuration(ctx.Configuration));
+    config.ReadFrom.Configuration(ctx.Configuration)
+        .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning));
 
 // Services
 builder.Services.AddControllers();

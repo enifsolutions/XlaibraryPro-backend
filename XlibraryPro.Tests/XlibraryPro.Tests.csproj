@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\XlibraryPro.API\XlibraryPro.API.csproj" />
     <ProjectReference Include="..\XlibraryPro.Application\XlibraryPro.Application.csproj" />
     <ProjectReference Include="..\XlibraryPro.Infrastructure\XlibraryPro.Infrastructure.csproj" />
   </ItemGroup>

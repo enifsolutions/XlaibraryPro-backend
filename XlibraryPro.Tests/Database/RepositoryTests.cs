@@ -1,7 +1,9 @@
 using Dapper;
 using FluentAssertions;
+using XlibraryPro.Application.Features.Members.DTOs;
 using XlibraryPro.Domain.Entities;
 using XlibraryPro.Domain.Enums;
+using XlibraryPro.Domain.Models.Members;
 using XlibraryPro.Infrastructure.Persistence.Repositories;
 using XlibraryPro.Infrastructure.Persistence.Repositories.MasterData;
 
@@ -153,6 +155,75 @@ public class RepositoryTests(TestDatabase database)
         await using var connection = await database.OpenAsync();
         (await connection.ExecuteScalarAsync<bool>("SELECT is_active FROM tblbook WHERE book_id = @newId", new { newId }))
             .Should().BeFalse("delete must keep the row");
+    }
+
+    [Fact]
+    public async Task Member_AddsReadsSearchesAndChangesStatus()
+    {
+        var seed = await SeedAsync();
+        var members = new MemberRepository(database);
+        var write = new MemberWriteModel(seed.Tag + "-m", "Kumara", "Silva", new DateOnly(2011, 2, 3), "Male",
+            "add@example.test", "12 Fort Road, Galle", "0710000001", "0110000002", seed.MemberStatusId,
+            seed.BatchId, new DateOnly(2025, 3, 4), 750.50m, "Added note");
+
+        var added = await members.ActionAsync(0, write, "ADD");
+        added.VOut.Should().Be(1);
+        added.EntranceId.Should().BeGreaterThan(0);
+
+        var read = (await members.GetByIdAsync(added.EntranceId))!;
+        AssertStored(read, write);
+        read.MaxBooksAllowed.Should().Be(4);
+        read.SchoolYear.Should().Be(2025);
+        read.FaceVectorStored.Should().BeFalse();
+
+        (await members.GetAllAsync()).Should().Contain(m => m.EntranceId == added.EntranceId);
+        (await members.SearchAsync(seed.Tag + "-m silva")).Should().ContainSingle(m => m.EntranceId == added.EntranceId);
+
+        await using var connection = await database.OpenAsync();
+        var otherStatus = await connection.ExecuteScalarAsync<long>(
+            "SELECT member_status_id FROM tblmember_status WHERE member_status_id <> @current LIMIT 1",
+            new { current = seed.MemberStatusId });
+        var batches = new StudentBatchRepository(database);
+        (await batches.ActionAsync(0, seed.Tag + "-2", 2027, seed.ColourCodeId, 7, "ADD")).Should().Be(1);
+        var otherBatch = (await batches.GetAllAsync()).Single(b => b.BatchName == seed.Tag + "-2").StudentBatchId;
+
+        var changed = new MemberWriteModel(seed.Tag + "-u", "Bandara", "Fernando", new DateOnly(2010, 6, 7), "Female",
+            "update@example.test", "34 Lake Road, Kandy", "0720000003", "0810000004", otherStatus,
+            otherBatch, new DateOnly(2026, 4, 5), 900.25m, "Updated note");
+        (await members.ActionAsync(added.EntranceId, changed, "UPDATE")).VOut.Should().Be(1);
+
+        var updated = (await members.GetByIdAsync(added.EntranceId))!;
+        AssertStored(updated, changed);
+        updated.MaxBooksAllowed.Should().Be(7);
+        updated.SchoolYear.Should().Be(2027);
+
+        var cleared = changed with { StudentBatchId = null, DateOfBirth = null, MembershipFee = null, MembershipDate = null };
+        (await members.ActionAsync(added.EntranceId, cleared, "UPDATE")).VOut.Should().Be(1);
+        var emptied = (await members.GetByIdAsync(added.EntranceId))!;
+        AssertStored(emptied, cleared);
+        emptied.MaxBooksAllowed.Should().BeNull();
+
+        (await members.ActionAsync(-1, write, "UPDATE")).VOut.Should().Be(99);
+        (await members.GetByIdAsync(-1)).Should().BeNull();
+    }
+
+    private static void AssertStored(MemberDetailModel read, MemberWriteModel written)
+    {
+        read.FirstName.Should().Be(written.FirstName);
+        read.MiddleName.Should().Be(written.MiddleName);
+        read.LastName.Should().Be(written.LastName);
+        read.DateOfBirth.Should().Be(written.DateOfBirth);
+        read.Gender.Should().Be(written.Gender);
+        read.Email.Should().Be(written.Email);
+        read.Address.Should().Be(written.Address);
+        read.PhonePrimary.Should().Be(written.PhonePrimary);
+        read.PhoneSecondary.Should().Be(written.PhoneSecondary);
+        read.MemberStatusId.Should().Be(written.MemberStatusId);
+        read.StudentBatchId.Should().Be(written.StudentBatchId);
+        read.MembershipDate.Should().Be(written.MembershipDate);
+        read.MembershipFee.Should().Be(written.MembershipFee);
+        read.Notes.Should().Be(written.Notes);
+        MemberDetailDto.From(read).Should().BeEquivalentTo(read);
     }
 
     private async Task<RoutineSeed> SeedAsync()
