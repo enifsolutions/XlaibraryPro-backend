@@ -406,6 +406,17 @@ public class RoutineTests(TestDatabase database)
         // support routines
         ["generate_id"] = async s =>
             (await Count(s, "SELECT generate_id('seq_book')")).Should().BeGreaterThan(2_000_000_000_000_000),
+        // Values are checked in ReportRoutineTests.
+        ["fn_get_library_summary"] = async s =>
+            (await Count(s, "SELECT total_books FROM fn_get_library_summary('2026-03-05')")).Should().BePositive(),
+        ["fn_get_monthly_activity"] = async s =>
+            (await Count(s, "SELECT count(*) FROM fn_get_monthly_activity('2026-03-05', 6)")).Should().Be(6),
+        ["fn_get_books_by_type"] = async s =>
+            (await Count(s, $"SELECT book_count FROM fn_get_books_by_type() WHERE book_type = '{s.Tag}'")).Should().Be(1),
+        ["fn_get_top_books"] = async s =>
+            (await Count(s, "SELECT count(*) FROM fn_get_top_books('2150-01-01', '2150-02-01', 5)")).Should().Be(0),
+        ["fn_get_dashboard_loans"] = async s =>
+            (await Count(s, "SELECT count(*) FROM fn_get_dashboard_loans('2026-03-05', false, 0)")).Should().Be(0),
         ["fn_update_member_timestamp"] = async s =>
         {
             var id = await s.Db.ExecuteScalarAsync<long>(
