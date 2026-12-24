@@ -357,8 +357,8 @@ public class LoanRoutineTests(TestDatabase database)
             "SELECT generate_id('seq_member'), @tag, 'Second', member_status_id FROM tblmember WHERE entrance_id = @id " +
             "RETURNING entrance_id", new { tag = Seed.Tag, id = Seed.MemberId });
 
-        public Task<Result> IssueAsync(string? barcode = null, long? member = null, string? notes = null)
-            => CallAsync("ISSUE", 0, member ?? Seed.MemberId, barcode ?? Seed.Barcode, Now, notes);
+        public Task<Result> IssueAsync(string? barcode = null, long? member = null, string? notes = null, DateTime? now = null)
+            => CallAsync("ISSUE", 0, member ?? Seed.MemberId, barcode ?? Seed.Barcode, now ?? Now, notes);
 
         public Task<Result> ReturnAsync(long id = 0, string? barcode = null, DateTime? now = null)
             => CallAsync("RETURN", id, null, barcode, now ?? Now, null);
