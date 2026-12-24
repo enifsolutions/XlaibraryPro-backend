@@ -145,6 +145,58 @@ public class RoutineTests(TestDatabase database)
             (await Count(s, $"SELECT count(*) FROM fn_get_book_genres({s.BookId})")).Should().Be(0);
         },
 
+        // members
+        ["fn_get_all_members"] = async s =>
+        {
+            await Contains(s, "fn_get_all_members()", "entrance_id", s.MemberId);
+            (await Count(s, $"SELECT count(*) FROM fn_get_all_members() WHERE entrance_id = {s.MemberId} " +
+                "AND max_books_allowed = 4 AND NOT face_vector_stored")).Should().Be(1);
+        },
+        ["fn_get_member"] = async s =>
+        {
+            (await Count(s, $"SELECT count(*) FROM fn_get_member({s.MemberId}) WHERE student_batch_id = {s.BatchId} " +
+                "AND max_books_allowed = 4 AND date_of_birth = '2010-05-04' AND NOT face_vector_stored")).Should().Be(1);
+            (await Count(s, "SELECT count(*) FROM fn_get_member(-1)")).Should().Be(0);
+        },
+        ["fn_search_members"] = async s =>
+        {
+            await Contains(s, $"fn_search_members('{s.Tag.ToUpperInvariant()}')", "entrance_id", s.MemberId);
+            await Contains(s, $"fn_search_members('{s.Tag} Member')", "entrance_id", s.MemberId);
+            await Contains(s, "fn_search_members('0771234567')", "entrance_id", s.MemberId);
+            await Contains(s, $"fn_search_members('{s.MemberId}')", "entrance_id", s.MemberId);
+            // Wildcards are plain characters.
+            (await Count(s, $"SELECT count(*) FROM fn_search_members('%{s.Tag}')")).Should().Be(0);
+        },
+        ["sp_action_member"] = async s =>
+        {
+            await s.ActionAsync("CALL sp_action_member_status(0, 0, @v, 'ADD')", new { v = s.Tag + "-left" });
+            var left = await s.Db.ExecuteScalarAsync<long>(
+                "SELECT member_status_id FROM tblmember_status WHERE status = @v", new { v = s.Tag + "-left" });
+
+            await Update(s,
+                $"CALL sp_action_member(0, {s.MemberId}, 'New', 'M', 'Name', NULL, NULL, NULL, NULL, NULL, NULL, {left}, NULL, NULL, NULL, 'n', 'UPDATE')",
+                $"SELECT count(*) FROM tblmember WHERE entrance_id = {s.MemberId} AND first_name = 'New' " +
+                $"AND member_status_id = {left} AND student_batch_id IS NULL");
+
+            const string rest = "NULL, NULL, NULL, NULL, NULL, NULL";
+            string[] rejected =
+            [
+                // unknown member, unknown status, unknown batch, missing name, missing status, unknown action
+                $"CALL sp_action_member(0, -1, 'A', NULL, 'B', {rest}, {left}, NULL, NULL, NULL, NULL, 'UPDATE')",
+                $"CALL sp_action_member(0, 0, 'A', NULL, 'B', {rest}, -1, NULL, NULL, NULL, NULL, 'ADD')",
+                $"CALL sp_action_member(0, 0, 'A', NULL, 'B', {rest}, {left}, -1, NULL, NULL, NULL, 'ADD')",
+                $"CALL sp_action_member(0, 0, ' ', NULL, 'B', {rest}, {left}, NULL, NULL, NULL, NULL, 'ADD')",
+                $"CALL sp_action_member(0, 0, 'A', NULL, 'B', {rest}, NULL, NULL, NULL, NULL, NULL, 'ADD')",
+                $"CALL sp_action_member(0, {s.MemberId}, 'A', NULL, 'B', {rest}, {left}, NULL, NULL, NULL, NULL, 'DELETE')",
+            ];
+            foreach (var call in rejected)
+                (await s.Db.ExecuteScalarAsync<int>(call)).Should().Be(99, call);
+
+            (await Count(s, $"SELECT count(*) FROM tblmember WHERE entrance_id = {s.MemberId}")).Should().Be(1);
+            (await Count(s, "SELECT count(*) FROM tblerror_log WHERE procedure = 'sp_action_member' " +
+                "AND error !~ '^SQLSTATE [0-9A-Z]{5}$'")).Should().Be(0);
+        },
+
         // support routines
         ["generate_id"] = async s =>
             (await Count(s, "SELECT generate_id('seq_book')")).Should().BeGreaterThan(2_000_000_000_000_000),

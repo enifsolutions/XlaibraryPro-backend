@@ -11,7 +11,7 @@ internal sealed class RoutineSeed
     public string Tag { get; } = TestDatabase.Unique("seed");
 
     public long LanguageId, BookTypeId, BookStatusId, ShelfTypeId, DeweyId, PublisherId, AuthorId,
-        GenreId, LoanStatusId, MemberStatusId, ColourCodeId, BatchId, BookId, CopyId;
+        GenreId, LoanStatusId, MemberStatusId, ColourCodeId, BatchId, BookId, CopyId, MemberId;
 
     public string Barcode => $"BC-{Tag}";
 
@@ -66,6 +66,11 @@ internal sealed class RoutineSeed
         await s.ActionAsync("CALL sp_action_student_batch(0, 0, @tag, 2025, @colour, 4, 'ADD')",
             new { tag, colour = s.ColourCodeId });
         s.BatchId = await s.IdAsync("tblstudent_batch", "student_batch_id", "batch_name", tag);
+
+        await s.ActionAsync(
+            "CALL sp_action_member(0, 0, @tag, NULL, 'Member', '2010-05-04', 'Female', @email, 'Kandy', '0771234567', NULL, @status, @batch, '2025-01-15', 500, NULL, 'ADD')",
+            new { tag, email = $"{tag}@example.test", status = s.MemberStatusId, batch = s.BatchId });
+        s.MemberId = await s.IdAsync("tblmember", "entrance_id", "first_name", tag);
 
         await s.ActionAsync(
             "CALL sp_action_book(0, 0, @tag, 'About', @isbn, 10, @lang, @type, @dewey, @publisher, 'Colombo', '2024', 2024, '1st', NULL, '/c.jpg', 'ADD')",
