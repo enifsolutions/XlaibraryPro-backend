@@ -343,6 +343,43 @@ public class RoutineTests(TestDatabase database)
             await AddClosedDay(s, "'2090-05-03', NULL, false, NULL");
         },
 
+        // loans (their rules are covered in LoanRoutineTests)
+        ["fn_loan_due_date"] = async s =>
+        {
+            await s.Db.ExecuteAsync("UPDATE tblclose_day SET is_active = false");
+            (await Count(s, "SELECT (fn_loan_due_date('2090-03-01', 2) = '2090-03-03')::int")).Should().Be(1);
+            (await Count(s, "SELECT (fn_loan_due_date('2090-03-01', 0) IS NULL)::int")).Should().Be(1);
+        },
+        ["fn_open_days_between"] = async s =>
+        {
+            await s.Db.ExecuteAsync("UPDATE tblclose_day SET is_active = false");
+            (await Count(s, "SELECT fn_open_days_between('2090-03-01', '2090-03-04')")).Should().Be(3);
+            (await Count(s, "SELECT fn_open_days_between('2090-03-04', '2090-03-01')")).Should().Be(0);
+        },
+        ["fn_get_new_due_date"] = async s =>
+            (await Count(s, "SELECT count(*) FROM fn_get_new_due_date('2090-03-01') WHERE due_date > '2090-03-01'"))
+                .Should().Be(1),
+        ["fn_get_borrower"] = async s =>
+        {
+            await Contains(s, $"fn_get_borrower({s.MemberId})", "entrance_id", s.MemberId);
+            (await Count(s, "SELECT count(*) FROM fn_get_borrower(-1)")).Should().Be(0);
+        },
+        ["fn_get_loans"] = async s =>
+        {
+            var loan = await IssueLoan(s);
+            await Contains(s, "fn_get_loans('2026-03-05', NULL, false)", "loan_id", loan);
+            await Contains(s, $"fn_get_loans('2090-01-01', {loan}, true)", "loan_id", loan);
+        },
+        ["sp_action_loan"] = async s =>
+        {
+            var loan = await IssueLoan(s);
+            await Update(s,
+                $"CALL sp_action_loan(0, {loan}, NULL, NULL, NULL, '2026-03-06', NULL, 'RETURN')",
+                $"SELECT count(*) FROM tblloan WHERE loan_id = {loan} AND return_date IS NOT NULL");
+            (await s.Db.ExecuteScalarAsync<int>(
+                $"CALL sp_action_loan(0, {loan}, NULL, NULL, NULL, '2026-03-06', NULL, 'OTHER')")).Should().Be(99);
+        },
+
         // support routines
         ["generate_id"] = async s =>
             (await Count(s, "SELECT generate_id('seq_book')")).Should().BeGreaterThan(2_000_000_000_000_000),
@@ -411,6 +448,19 @@ public class RoutineTests(TestDatabase database)
     }
 
     private static Task<long> Count(RoutineSeed seed, string sql) => seed.Db.ExecuteScalarAsync<long>(sql);
+
+    /// <summary>Lends the seeded copy to the seeded member on 2026-03-05. Returns the loan.</summary>
+    private static async Task<long> IssueLoan(RoutineSeed seed)
+    {
+        await seed.Db.ExecuteAsync(
+            "UPDATE tblmember SET member_status_id = (SELECT min(member_status_id) FROM tblmember_status WHERE status = 'Active') " +
+            "WHERE entrance_id = @id", new { id = seed.MemberId });
+        await seed.Db.ExecuteAsync("UPDATE tblclose_day SET is_active = false");
+        var call = $"CALL sp_action_loan(0, 0, NULL, {seed.MemberId}, '{seed.Barcode}', '2026-03-05', NULL, 'ISSUE')";
+        var (result, id, reason) = await seed.Db.QuerySingleAsync<(int, long?, string?)>(call);
+        result.Should().Be(1, reason);
+        return id!.Value;
+    }
 
     /// <summary>Arguments are date, reason, is_recurring and recurrence_day. Returns the new ID.</summary>
     private static async Task<long> AddClosedDay(RoutineSeed seed, string arguments)

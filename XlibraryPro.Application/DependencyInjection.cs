@@ -16,6 +16,7 @@ public static class DependencyInjection
             cfg.AddOpenBehavior(typeof(MasterDataValidationBehaviour<,>));
         });
         services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
+        services.AddSingleton(TimeProvider.System);
         return services;
     }
 }
