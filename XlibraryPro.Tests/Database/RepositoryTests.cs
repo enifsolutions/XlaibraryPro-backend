@@ -4,6 +4,7 @@ using XlibraryPro.Application.Features.Members.DTOs;
 using XlibraryPro.Domain.Entities;
 using XlibraryPro.Domain.Enums;
 using XlibraryPro.Domain.Models.Members;
+using XlibraryPro.Domain.Models.Settings;
 using XlibraryPro.Infrastructure.Persistence.Repositories;
 using XlibraryPro.Infrastructure.Persistence.Repositories.MasterData;
 
@@ -205,6 +206,112 @@ public class RepositoryTests(TestDatabase database)
 
         (await members.ActionAsync(-1, write, "UPDATE")).VOut.Should().Be(99);
         (await members.GetByIdAsync(-1)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task EveryMasterDataEntity_ReadsOneAndUpdates()
+    {
+        var tag = TestDatabase.Unique("edit");
+        var next = tag + "u";
+
+        var languages = new LanguageRepository(database);
+        await languages.ActionAsync(0, tag, "ADD");
+        var languageId = (await languages.GetAllAsync()).Single(x => x.Language == tag).LanguageId;
+        (await languages.ActionAsync(languageId, next, "UPDATE")).Should().Be(1);
+        (await languages.GetByIdAsync(languageId))!.Language.Should().Be(next);
+
+        var bookTypes = new BookTypeRepository(database);
+        await bookTypes.ActionAsync(0, tag, "ADD");
+        var bookTypeId = (await bookTypes.GetAllAsync()).Single(x => x.BookType == tag).BookTypeId;
+        (await bookTypes.ActionAsync(bookTypeId, next, "UPDATE")).Should().Be(1);
+        (await bookTypes.GetByIdAsync(bookTypeId))!.BookType.Should().Be(next);
+
+        var bookStatuses = new BookStatusRepository(database);
+        await bookStatuses.ActionAsync(0, tag, "ADD");
+        var bookStatusId = (await bookStatuses.GetAllAsync()).Single(x => x.BookStatus == tag).BookStatusId;
+        (await bookStatuses.ActionAsync(bookStatusId, next, "UPDATE")).Should().Be(1);
+        (await bookStatuses.GetByIdAsync(bookStatusId))!.BookStatus.Should().Be(next);
+
+        var shelfTypes = new ShelfTypeRepository(database);
+        await shelfTypes.ActionAsync(0, tag, "ADD");
+        var shelfTypeId = (await shelfTypes.GetAllAsync()).Single(x => x.ShelfType == tag).ShelfTypeId;
+        (await shelfTypes.ActionAsync(shelfTypeId, next, "UPDATE")).Should().Be(1);
+        (await shelfTypes.GetByIdAsync(shelfTypeId))!.ShelfType.Should().Be(next);
+
+        var publishers = new PublisherRepository(database);
+        await publishers.ActionAsync(0, tag, "ADD");
+        var publisherId = (await publishers.GetAllAsync()).Single(x => x.PublisherName == tag).PublisherId;
+        (await publishers.ActionAsync(publisherId, next, "UPDATE")).Should().Be(1);
+        (await publishers.GetByIdAsync(publisherId))!.PublisherName.Should().Be(next);
+
+        var genres = new GenreRepository(database);
+        await genres.ActionAsync(0, tag, "ADD");
+        var genreId = (await genres.GetAllAsync()).Single(x => x.GenreFormName == tag).GenreFormId;
+        (await genres.ActionAsync(genreId, next, "UPDATE")).Should().Be(1);
+        (await genres.GetByIdAsync(genreId))!.GenreFormName.Should().Be(next);
+
+        var loanStatuses = new LoanStatusRepository(database);
+        await loanStatuses.ActionAsync(0, tag, "ADD");
+        var loanStatusId = (await loanStatuses.GetAllAsync()).Single(x => x.LoanStatus == tag).LoanStatusId;
+        (await loanStatuses.ActionAsync(loanStatusId, next, "UPDATE")).Should().Be(1);
+        (await loanStatuses.GetByIdAsync(loanStatusId))!.LoanStatus.Should().Be(next);
+
+        var memberStatuses = new MemberStatusRepository(database);
+        await memberStatuses.ActionAsync(0, tag, "ADD");
+        var memberStatusId = (await memberStatuses.GetAllAsync()).Single(x => x.Status == tag).MemberStatusId;
+        (await memberStatuses.ActionAsync(memberStatusId, next, "UPDATE")).Should().Be(1);
+        (await memberStatuses.GetByIdAsync(memberStatusId))!.Status.Should().Be(next);
+
+        var dewey = new DeweyClassRepository(database);
+        await dewey.ActionAsync(0, tag, "Caption", "ADD");
+        var deweyId = (await dewey.GetAllAsync()).Single(x => x.DeweyNumber == tag).DeweyId;
+        (await dewey.ActionAsync(deweyId, next, "Changed", "UPDATE")).Should().Be(1);
+        (await dewey.GetByIdAsync(deweyId)).Should().BeEquivalentTo(new { DeweyNumber = next, DeweyCaption = "Changed" });
+
+        var colours = new ColourCodeRepository(database);
+        await colours.ActionAsync(0, tag, 1, "ADD");
+        var colourId = (await colours.GetAllAsync()).Single(x => x.Colour == tag).ColourCodeId;
+        (await colours.ActionAsync(colourId, next, 2, "UPDATE")).Should().Be(1);
+        (await colours.GetByIdAsync(colourId)).Should().BeEquivalentTo(new { Colour = next, RotationalOrder = 2 });
+    }
+
+    [Fact]
+    public async Task LoanSettings_AreReadAndReplaced()
+    {
+        var repo = new LoanSettingRepository(database);
+        var before = (await repo.GetAsync())!;
+        try
+        {
+            var changed = new LoanSettingModel { LoanPeriodDays = 9, MaxBooks = 4, FineRatePerDay = 17.25m, MaxRenewals = 1 };
+            (await repo.ActionAsync(changed, "UPDATE")).Should().Be(1);
+            (await repo.GetAsync()).Should().BeEquivalentTo(changed);
+        }
+        finally
+        {
+            await repo.ActionAsync(before, "UPDATE");
+        }
+    }
+
+    [Fact]
+    public async Task ClosedDays_AreAddedChangedAndRemoved()
+    {
+        var repo = new ClosedDayRepository(database);
+        var tag = TestDatabase.Unique("closed");
+        // A date no earlier run has used.
+        var date = new DateOnly(2100, 1, 1).AddDays(Random.Shared.Next(0, 200_000));
+
+        var added = await repo.ActionAsync(new ClosedDayModel { CloseDate = date, Reason = tag }, "ADD");
+        added.VOut.Should().Be(1);
+        added.CloseDayId.Should().BeGreaterThan(0);
+        (await repo.GetByIdAsync(added.CloseDayId))!.CloseDate.Should().Be(date);
+        (await repo.GetAllAsync()).Should().Contain(d => d.CloseDayId == added.CloseDayId);
+
+        var changed = new ClosedDayModel { CloseDayId = added.CloseDayId, CloseDate = date.AddDays(1), Reason = null };
+        (await repo.ActionAsync(changed, "UPDATE")).VOut.Should().Be(1);
+        (await repo.GetByIdAsync(added.CloseDayId)).Should().BeEquivalentTo(changed);
+
+        (await repo.ActionAsync(new ClosedDayModel { CloseDayId = added.CloseDayId }, "DELETE")).VOut.Should().Be(1);
+        (await repo.GetByIdAsync(added.CloseDayId)).Should().BeNull();
     }
 
     private static void AssertStored(MemberDetailModel read, MemberWriteModel written)

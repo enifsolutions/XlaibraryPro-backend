@@ -25,6 +25,10 @@ public static class DependencyInjection
         // Member repository
         services.AddScoped<IMemberRepository, MemberRepository>();
 
+        // Settings repositories
+        services.AddScoped<ILoanSettingRepository, LoanSettingRepository>();
+        services.AddScoped<IClosedDayRepository, ClosedDayRepository>();
+
         // Bulk upload services
         services.AddScoped<IBookFileParser, BookFileParser>();
         services.AddScoped<IBulkBookLookupService, BulkBookLookupService>();
